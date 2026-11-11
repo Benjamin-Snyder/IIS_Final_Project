@@ -1,3 +1,6 @@
+> **Disclaimer:** This README was AI-generated as an initial scaffold. It will likely
+> need to be revised as the project's design and implementation evolve.
+
 # profiles/
 
 Example mapping profiles shared by [`node-engine`](../node-engine/) and [`gui`](../gui/).
@@ -12,5 +15,4 @@ triggers.
 - Code for reading or writing profiles → `node-engine/`
 - Users' personal profiles (these should live outside the repo)
 
-The profile file format is **not decided yet**. Record it in
-[`docs/decisions.md`](../docs/decisions.md) once chosen.
+The profile file format is **not decided yet**.

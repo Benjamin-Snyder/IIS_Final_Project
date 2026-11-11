@@ -1,9 +1,12 @@
+> **Disclaimer:** This README was AI-generated as an initial scaffold. It will likely
+> need to be revised as the project's design and implementation evolve.
+
 # node-engine/
 
 Host-side engine with **no UI**. Runs on the PC.
 
 **Belongs here**
-- Receiving and parsing events from the ESP32 (see [`docs/protocol.md`](../docs/protocol.md))
+- Receiving and parsing events from the ESP32
 - Tracking which node is in which slot
 - Node-type definitions (`node-types/`)
 - Remapping: node input → keyboard macro or MIDI message

@@ -1,3 +1,6 @@
+> **Disclaimer:** This README was AI-generated as an initial scaffold. It will likely
+> need to be revised as the project's design and implementation evolve.
+
 # gui/
 
 Desktop GUI built on top of [`node-engine`](../node-engine/).
@@ -12,5 +15,4 @@ Desktop GUI built on top of [`node-engine`](../node-engine/).
 - Firmware → `firmware/`
 
 The GUI calls into `node-engine`; never the other way around. The UI framework has
-**not been chosen yet**. Record the choice in [`docs/decisions.md`](../docs/decisions.md)
-when it's made.
+**not been chosen yet**.

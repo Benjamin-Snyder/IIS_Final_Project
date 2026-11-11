@@ -1,3 +1,6 @@
+> **Disclaimer:** This README was AI-generated as an initial scaffold. It will likely
+> need to be revised as the project's design and implementation evolve.
+
 # hardware/
 
 Placeholder for physical design files.
@@ -13,5 +16,4 @@ Placeholder for physical design files.
 - Firmware or host software
 - Generated CAD backup or autosave files (ignored by `.gitignore`)
 
-The node attachment and identification design is **not decided yet**. Record it in
-[`docs/decisions.md`](../docs/decisions.md) once chosen.
+The node attachment and identification design is **not decided yet**.
