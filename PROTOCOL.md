@@ -24,17 +24,47 @@ Every message has a `t` (type) field.
 
 #### Fields
 - **slot:** grid position the node is in (0-indexed)
-- **node:** node type name (e.g. `knob`, `switch`, `buttons4`)
+- **node:** node type name: `buttons4`, `knob`, or `joystick` (see Node Types)
 - **controls:** number of controls on the node
 - **control:** which control on the node the input came from (0-indexed; single-control nodes always use 0)(if a node has multiple buttons or multiple functions)
-- **kind:** control type: `button`, `switch`,`knob`, etc
+- **kind:** control type: `button`, `knob`, or `axis`
 - **value:** normalized value
   - button: `1` = pressed, `0` = released
-  - switch: `1` = on, `0` = off
   - knob: `0.0` to `1.0`
+  - axis: `-1.0` to `1.0`, where `0.0` = centered
+
+#### Node Types
+| Node | Controls | Control index | Kind | Value range |
+|---|---|---|---|---|
+| `buttons4` | 4 | 0–3 = buttons 1–4 | `button` | `1` = pressed, `0` = released |
+| `knob` | 1 | 0 = knob | `knob` | `0.0` to `1.0` |
+| `joystick` | 3 | 0 = X axis | `axis` | `-1.0` to `1.0` (`0.0` = centered) |
+| | | 1 = Y axis | `axis` | `-1.0` to `1.0` (`0.0` = centered) |
+| | | 2 = click | `button` | `1` = pressed, `0` = released |
+
+#### Examples
+**buttons4**
+```
+{"t":"added","slot":3,"node":"buttons4","controls":4}
+{"t":"input","slot":3,"control":2,"kind":"button","value":1}
+```
+
+**knob**
+```
+{"t":"added","slot":1,"node":"knob","controls":1}
+{"t":"input","slot":1,"control":0,"kind":"knob","value":0.75}
+```
+
+**joystick**
+```
+{"t":"added","slot":5,"node":"joystick","controls":3}
+{"t":"input","slot":5,"control":0,"kind":"axis","value":-0.6}
+{"t":"input","slot":5,"control":2,"kind":"button","value":1}
+```
+The second line is an X-axis move (pushed left); the third is a joystick click.
 
 #### Rules
-1. Only report changes. Buttons/switches send on change only; knobs send only when the value moves past a small threshold.
+1. Only report changes. Buttons send on change only; knobs and axes send only when the value moves past a small threshold.
 2. Values are always normalized. The PC converts them (e.g. to MIDI 0–127).
 3. Receivers ignore unknown fields and unknown message types, so the protocol can grow without breaking older code.
 4. A remapping trigger on the PC is identified by `(slot, control)` plus the value/event.
