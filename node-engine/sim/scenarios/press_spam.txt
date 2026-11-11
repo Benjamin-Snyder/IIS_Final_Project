@@ -1,0 +1,12 @@
+# Rapid press/release spam; all buttons should end released.
+
+add 0 buttons4
+add 1 joystick
+
+# 50 pairs, 5 ms apart
+spam 0 1 50 5
+# 30 pairs, no gap
+spam 0 3 30 0
+# joystick click
+spam 1 2 20 2
+status

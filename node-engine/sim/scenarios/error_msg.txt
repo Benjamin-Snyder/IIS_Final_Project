@@ -1,0 +1,9 @@
+# Errors with and without a slot.
+
+add 1 knob
+error slot=1 read timeout
+error i2c bus stuck
+# invalid: msg must be a string
+raw {"t":"error","msg":42}
+knob 1 0.5
+status

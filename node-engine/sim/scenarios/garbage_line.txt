@@ -1,0 +1,21 @@
+# Malformed lines via raw (bypasses validation); the engine must reject each.
+
+add 0 buttons4
+# truncated JSON
+raw {"t":"inp
+# not JSON at all
+raw @@@ \x00 garbage %%%
+# JSON, but not an object
+raw [1,2,3]
+# object with no `t`
+raw {"slot":0,"control":1}
+# known type, bad values
+raw {"t":"input","slot":0,"control":1,"kind":"button","value":1.0}
+raw {"t":"input","slot":0,"control":0,"kind":"knob","value":7}
+# empty line
+raw
+
+# The engine should still work after that.
+press 0 1
+release 0 1
+status

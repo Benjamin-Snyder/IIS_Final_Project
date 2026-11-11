@@ -1,0 +1,10 @@
+# Fast sweeps flood the engine (~100 messages per 0.5 s knob sweep).
+
+add 1 knob
+add 2 joystick
+knob sweep 1 0 1 0.5
+knob sweep 1 1 0 0.5
+knob sweep 1 0 1 0.25
+joy sweep 2 -1 -1 1 1 0.5
+joy sweep 2 1 1 0 0 0.25
+status

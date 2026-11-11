@@ -1,0 +1,11 @@
+# Unknown type and extra fields: both ignored (Rule 3).
+
+add 0 knob 0.25
+# unknown type
+raw {"t":"battery","pct":80}
+# extra fields; value matches the sim's 0.25 so both stay in sync
+raw {"t":"input","slot":0,"control":0,"kind":"knob","value":0.25,"debug":true,"seq":17}
+# extra field on hello; the engine should still resync
+raw {"t":"hello","fw":"sim-0.1","slots":3,"build":"dev"}
+knob 0 0.6
+status

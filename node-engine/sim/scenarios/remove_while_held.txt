@@ -1,0 +1,13 @@
+# Remove nodes while buttons are held; no release is sent (Rule 5).
+
+add 0 buttons4
+add 2 joystick
+press 0 1
+press 0 2
+click 2 down
+wait 0.2
+status
+
+remove 0
+remove 2
+status
