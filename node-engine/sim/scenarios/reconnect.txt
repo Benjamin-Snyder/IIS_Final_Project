@@ -1,0 +1,17 @@
+# Reconnect: hello mid-session; the engine restores full state from get_state.
+
+add 0 buttons4
+add 1 knob 0.3
+add 2 joystick
+press 0 2
+knob 1 0.8
+joy 2 -0.6 0.4
+
+# Desync the engine on purpose (sim state unchanged).
+raw {"t":"removed","slot":1}
+raw {"t":"input","slot":0,"control":2,"kind":"button","value":0}
+status
+
+# Reconnect; status should be back in sync.
+hello
+status
