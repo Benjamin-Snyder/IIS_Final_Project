@@ -38,6 +38,7 @@ HELP = {
     "raw":     ("raw <text...>", "send text exactly as typed. NO validation, sim state unchanged",
                 'raw {"t":"inp'),
     "engine":  ("engine ping | engine get_state", "make the engine send a pc → grid message", "engine ping"),
+    "panic":   ("panic", "release every held key and cancel queued actions (needs --profile)", "panic"),
     "wait":    ("wait <sec>", "pause (used in scenarios for timing)", "wait 0.5"),
     "log":     ("log on|off", "show/hide the live line log", "log off"),
     "help":    ("help [command]", "list commands, or show one", "help joy"),
@@ -158,7 +159,18 @@ def run_command(session, line):
             sim.release(slot, 2)
     elif name == "status":
         session.pump()
-        return status.render(session)
+        text = status.render(session)
+        held = session.held_keys()
+        if held is not None:
+            text += f"\nkeys held: {', '.join(held) or 'none'}"
+        return text
+    elif name == "panic":
+        _nargs(args, 0, name)
+        # HARDWARE: this calls the engine directly because the sim and engine
+        # share a process; PROTOCOL.md has no panic message. With a real grid,
+        # panic needs a different trigger (a hotkey, or a profile action).
+        if not session.panic():
+            return "(no profile loaded, so no keys are ever pressed)"
     elif name == "hello":
         sim.send_hello()
     elif name == "error":

@@ -108,7 +108,12 @@ class EngineStub:
         else:
             what = f"= {value}"
         label = f" {control.label}" if node.count > 1 else ""
-        self._say(f"slot {slot} {node.name}{label} {what}")
+        self._say(f"slot {slot} {node.name}{label} {what}{self._input_note(msg)}")
+
+    def _input_note(self, msg):
+        """Hook: text appended to the input log line. Called only for input the
+        stub accepted. The real Engine (engine/engine.py) does its mapping here."""
+        return ""
 
     def _on_error(self, msg):
         where = f" (slot {msg['slot']})" if "slot" in msg else ""

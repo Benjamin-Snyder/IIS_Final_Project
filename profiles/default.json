@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Default",
+  "mappings": [
+    { "slot": 0, "node": "buttons4", "control": 0,
+      "action": { "type": "tap", "keys": "cmd+shift+4" } },
+
+    { "slot": 0, "node": "buttons4", "control": 1,
+      "action": { "type": "hold", "keys": "shift" } },
+
+    { "slot": 0, "node": "buttons4", "control": 2,
+      "action": { "type": "type", "text": "Hello from the grid!" } },
+
+    { "slot": 0, "node": "buttons4", "control": 3,
+      "action": { "type": "macro", "steps": [
+        { "tap": "cmd+space" },
+        { "delay_ms": 250 },
+        { "text": "Terminal" },
+        { "tap": "enter" }
+      ] } },
+
+    { "slot": 1, "node": "knob", "control": 0,
+      "mode": "steps", "step": 0.05,
+      "clockwise":        { "type": "tap", "keys": "volumeup" },
+      "counterclockwise": { "type": "tap", "keys": "volumedown" } },
+
+    { "slot": 0, "node": "knob", "control": 0,
+      "mode": "zones", "hysteresis": 0.02,
+      "zones": [
+        { "type": "tap", "keys": "cmd+1" },
+        { "type": "tap", "keys": "cmd+2" },
+        { "type": "macro", "steps": [
+          { "down": "cmd" }, { "tap": "tab" }, { "delay_ms": 150 },
+          { "tap": "tab" }, { "up": "cmd" }
+        ] }
+      ] },
+
+    { "slot": 2, "node": "joystick", "control": 0,
+      "deadzone": 0.3, "deactivate_at": 0.25,
+      "left":  { "type": "hold", "keys": "a" },
+      "right": { "type": "hold", "keys": "d" } },
+
+    { "slot": 2, "node": "joystick", "control": 1,
+      "deadzone": 0.3, "deactivate_at": 0.25,
+      "up":   { "type": "hold", "keys": "w" },
+      "down": { "type": "hold", "keys": "s" } },
+
+    { "slot": 2, "node": "joystick", "control": 2,
+      "action": { "type": "tap", "keys": "space" } }
+  ]
+}

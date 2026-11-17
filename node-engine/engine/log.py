@@ -8,6 +8,8 @@ GRID_TO_PC = "grid → pc"
 PC_TO_GRID = "pc → grid"
 ENGINE = "engine"
 SIM = "sim"
+ACTION = "action"     # an action the engine is executing for real
+DRY_RUN = "dry-run"   # an action the engine would execute (--dry-run)
 
 
 class Log:
