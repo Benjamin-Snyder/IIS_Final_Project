@@ -14,6 +14,7 @@ Run from the repo root with node-engine's virtual environment:
     --http-port N      local web port (default 8737)
     --no-browser       don't open the browser
     --raw-log          print every line from the grid exactly as received
+    --dev              also accept the Vite dev server (localhost:5173); GUI development only
 
 Ctrl+C (or `quit` at the sim prompt) stops everything and releases every key.
 
@@ -49,6 +50,8 @@ def parse_args(argv):
     p.add_argument("--http-port", type=int, default=8737, help="local web port (default 8737)")
     p.add_argument("--no-browser", action="store_true", help="don't open the browser")
     p.add_argument("--raw-log", action="store_true", help="print every incoming line exactly as received")
+    p.add_argument("--dev", action="store_true",
+                   help="also accept requests from the Vite dev server (GUI development only)")
     return p.parse_args(argv)
 
 
@@ -123,7 +126,7 @@ def main(argv=None):
         host.start_serial(saved, auto=saved is None)
 
     # ---- web server (background thread; the main thread is the prompt) ---------
-    app = create_app(host, store, port=args.http_port, static_dir=GUI_DIR)
+    app = create_app(host, store, port=args.http_port, static_dir=GUI_DIR, allow_dev_origins=args.dev)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.http_port,
                                            log_level="warning", lifespan="on"))
     web = threading.Thread(target=server.run, name="http", daemon=True)

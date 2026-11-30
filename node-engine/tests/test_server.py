@@ -5,6 +5,7 @@ the Host/Origin guard."""
 
 import json
 
+import httpx
 import pytest
 from websockets.exceptions import InvalidStatus
 
@@ -303,8 +304,63 @@ def test_requests_from_elsewhere_are_refused(env, headers):
     assert env.http.post("/api/panic", headers=headers).status_code == 403
 
 
-def test_vite_dev_origin_is_allowed(env):
-    assert env.http.get("/api/state", headers={"Origin": "http://localhost:5173"}).status_code == 200
+def test_vite_dev_origin_is_only_allowed_with_dev(env, tmp_path):
+    assert env.http.get("/api/state", headers={"Origin": "http://localhost:5173"}).status_code == 403
+    dev = Env(tmp_path / "dev", allow_dev_origins=True)
+    try:
+        assert dev.http.get("/api/state", headers={"Origin": "http://localhost:5173"}).status_code == 200
+    finally:
+        dev.close()
+
+
+def test_changes_need_this_runs_token(env):
+    bare = httpx.Client(base_url=f"http://127.0.0.1:{env.port}", timeout=5)      # no token
+    try:
+        assert bare.post("/api/panic").status_code == 403
+        assert bare.post("/api/panic", headers={"X-Grid-Token": "wrong"}).status_code == 403
+        assert bare.put("/api/settings", json={"dry_run": True}).status_code == 403
+        assert bare.delete("/api/profiles/default.json").status_code == 403
+        assert bare.get("/api/state").status_code == 200       # reads: the browser's same-origin rule
+        token = bare.get("/api/session").json()["token"]        # what the GUI does first
+        assert bare.post("/api/panic", headers={"X-Grid-Token": token}).status_code == 200
+    finally:
+        bare.close()
+    assert env.host.dry_run is False
+
+
+def test_responses_carry_security_headers(env):
+    r = env.http.get("/api/session")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["cross-origin-resource-policy"] == "same-origin"
+    assert "access-control-allow-origin" not in r.headers      # never any CORS
+
+
+def test_cross_site_browser_requests_are_refused_even_without_origin(env):
+    assert env.http.get("/api/state", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert env.http.get("/api/state", headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert env.http.get("/api/state", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+
+
+@pytest.mark.parametrize("token", [None, "wrong"])
+def test_websocket_needs_the_token(env, token):
+    with pytest.raises(InvalidStatus):
+        with env.ws(token=token):
+            pass
+
+
+def test_serial_connect_only_accepts_ports_this_computer_has(env, monkeypatch):
+    import server.api
+    monkeypatch.setattr(server.api, "list_serial_ports", lambda: [
+        {"device": "/dev/cu.usbserial-0001", "likely_esp32": True}])
+    started = []
+    monkeypatch.setattr(env.host, "start_serial", lambda port, auto=False: started.append(port))
+    env.host.mode = "serial"
+    r = env.http.post("/api/serial/connect", json={"port": "/dev/disk0"})
+    assert r.status_code == 422 and r.json()["errors"][0]["path"] == "port"
+    assert started == []                                        # never opened
+    assert env.http.post("/api/serial/connect", json={"port": "/dev/cu.usbserial-0001"}).status_code == 200
+    assert started == ["/dev/cu.usbserial-0001"]
+    env.host.mode = "sim"
 
 
 def test_websocket_from_another_origin_is_refused(env):
@@ -315,4 +371,4 @@ def test_websocket_from_another_origin_is_refused(env):
 
 def test_placeholder_page_without_a_built_gui(env):
     r = env.http.get("/")
-    assert r.status_code == 200 and "GUI hasn't been built yet" in r.text
+    assert r.status_code == 200 and "no GUI build" in r.text and "npm" not in r.text

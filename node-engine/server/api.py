@@ -8,10 +8,20 @@ Every request that changes engine state goes through host.acall(), which runs
 it on the engine thread (see server/host.py). File work (the profile store)
 runs on the asyncio thread; it never touches engine state.
 
-LOCAL ONLY: the server binds to 127.0.0.1, and LocalOnly below also rejects
-any request whose Host isn't 127.0.0.1/localhost or whose Origin isn't the
-app itself (or the Vite dev server). Without that, any website open in your
-browser could call this API, e.g. to save a profile that types text.
+LOCAL ONLY (see LocalOnly below). A web page open in your browser must never
+be able to drive this API: saving a profile is enough to make your next
+button press type a shell command. So, on top of binding to 127.0.0.1:
+  * Host must be 127.0.0.1 / localhost (blocks DNS-rebinding pages);
+  * a browser request must be same-origin: an Origin header, if present,
+    must be the app itself, and a request a browser marks as cross-site
+    (Sec-Fetch-Site) is refused even without one;
+  * every state-changing request (anything but GET/HEAD) needs this run's
+    secret token in the X-Grid-Token header, and /ws needs it as ?token=.
+    The GUI gets it from GET /api/session. Other web pages can SEND requests
+    to 127.0.0.1 but can't READ responses (no CORS headers are ever sent),
+    so they can't learn the token;
+  * the Vite dev server's origin (localhost:5173) is only allowed when the
+    app runs with --dev.
 
 Errors:
     422 {"errors": [{"path": "mappings[2].action.keys", "message": "..."}]}
@@ -20,9 +30,12 @@ Errors:
 """
 
 import asyncio
+import hmac
 import json
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -34,7 +47,11 @@ from engine.serial_source import list_serial_ports
 from server.catalog_api import build_catalog
 from server.store import StoreError
 
-DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")   # Vite dev server
+DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")   # Vite dev server (--dev only)
+TOKEN_HEADER = "x-grid-token"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+SECURITY_HEADERS = [(b"x-content-type-options", b"nosniff"),
+                    (b"cross-origin-resource-policy", b"same-origin")]
 
 
 def _errors(items, prefix=""):
@@ -46,30 +63,61 @@ def _error(message, status):
 
 
 class LocalOnly:
-    """ASGI middleware: refuse anything not from this machine's own app.
-    Covers HTTP and WebSocket (a plain FastAPI middleware would miss WS)."""
+    """ASGI middleware: refuse anything that isn't this machine's own app.
+    Covers HTTP and WebSocket (a plain FastAPI middleware would miss WS).
+    The rules are in the module docstring."""
 
-    def __init__(self, app, port):
+    def __init__(self, app, port, token, allow_dev_origins=False):
         self.app = app
+        self.token = token
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost"}
-        self.origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}", *DEV_ORIGINS}
+        self.origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+        if allow_dev_origins:
+            self.origins |= set(DEV_ORIGINS)
+
+    def refusal(self, scope, headers):
+        """Why this request is refused, or None if it's allowed."""
+        if headers.get("host", "") not in self.hosts:
+            return "wrong Host"
+        origin = headers.get("origin")
+        if origin is not None and origin not in self.origins:
+            return "cross-origin request"
+        if origin is None and headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return "cross-site request"
+        if scope["type"] == "websocket":
+            given = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("token", [""])[0]
+        elif scope["method"] in SAFE_METHODS:
+            return None
+        else:
+            given = headers.get(TOKEN_HEADER, "")
+        if not hmac.compare_digest(given.encode(), self.token.encode()):
+            return "missing or wrong token (the GUI gets it from GET /api/session)"
+        return None
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] in ("http", "websocket"):
-            headers = dict(scope.get("headers") or [])
-            host = headers.get(b"host", b"").decode("latin-1")
-            origin = headers.get(b"origin")
-            if host not in self.hosts or (origin is not None and origin.decode("latin-1") not in self.origins):
-                if scope["type"] == "http":
-                    await JSONResponse({"error": "forbidden: local app only"}, status_code=403)(scope, receive, send)
-                else:
-                    await receive()                                   # websocket.connect
-                    await send({"type": "websocket.close", "code": 1008})
-                return
-        await self.app(scope, receive, send)
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)            # lifespan
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
+        reason = self.refusal(scope, headers)
+        if reason is not None:
+            if scope["type"] == "http":
+                await JSONResponse({"error": f"forbidden: {reason}"}, status_code=403)(scope, receive, send)
+            else:
+                await receive()                                       # websocket.connect
+                await send({"type": "websocket.close", "code": 1008})
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": list(message.get("headers", [])) + SECURITY_HEADERS}
+            await send(message)
+        await self.app(scope, receive, send_with_headers)
 
 
-def create_app(host, store, port=8737, static_dir=None):
+def create_app(host, store, port=8737, static_dir=None, token=None, allow_dev_origins=False):
+    """`token` defaults to a fresh random secret for this run."""
+    token = token or secrets.token_urlsafe(32)
+
     @asynccontextmanager
     async def lifespan(app):
         host.bus.attach(asyncio.get_running_loop())
@@ -101,6 +149,12 @@ def create_app(host, store, port=8737, static_dir=None):
         }
 
     # ---- state / catalog / settings ------------------------------------------
+
+    @app.get("/api/session")
+    async def session():
+        """This run's token, for the GUI to send with every change (see LocalOnly).
+        Safe to hand out: other web pages can't read this response."""
+        return {"token": token}
 
     @app.get("/api/state")
     async def get_state():
@@ -283,6 +337,12 @@ def create_app(host, store, port=8737, static_dir=None):
         port = body.get("port") if isinstance(body, dict) else None
         if not isinstance(port, str) or not port:
             return _errors([("port", "must be a port name, e.g. /dev/cu.usbserial-0001 or COM3")])
+        # Only ports this computer actually has right now: never an arbitrary
+        # path handed to the serial driver to open (and then write to).
+        devices = {p["device"] for p in await asyncio.to_thread(list_serial_ports)}
+        if port not in devices:
+            return _errors([("port", f"{port!r} isn't a serial port on this computer right now "
+                                     "(refresh the list and pick one)")])
         await asyncio.to_thread(host.start_serial, port, False)   # blocks briefly (thread joins)
         store.update_settings(serial_port=port)
         return {"port": port}
@@ -353,14 +413,15 @@ def create_app(host, store, port=8737, static_dir=None):
         async def no_gui():
             return _PLACEHOLDER
 
-    return LocalOnly(app, port)
+    return LocalOnly(app, port, token, allow_dev_origins)
 
 
 _PLACEHOLDER = """<!doctype html><meta charset="utf-8"><title>Modular Grid</title>
 <style>body{font:15px system-ui;margin:3rem;max-width:40rem;color:#ddd;background:#16171a}
 code{background:#2a2c31;padding:.1em .3em;border-radius:4px}a{color:#7aa2ff}</style>
 <h1>Modular Grid engine is running</h1>
-<p>The GUI hasn't been built yet. The engine and its API are working:</p>
-<ul><li><a href="/api/state">/api/state</a> (current grid)</li>
-<li><a href="/api/catalog">/api/catalog</a></li><li><a href="/api/docs">/api/docs</a> (every endpoint)</li></ul>
-<p>Build the GUI with <code>cd gui && npm install && npm run build</code>.</p>"""
+<p>There's no GUI build to serve yet, so only the engine's API is running.
+Until the GUI exists, you can look at:</p>
+<ul><li><a href="/api/state">/api/state</a> (the current grid; refresh after sim commands)</li>
+<li><a href="/api/catalog">/api/catalog</a> (node types, kinds, keys)</li>
+<li><a href="/api/docs">/api/docs</a> (every endpoint)</li></ul>"""

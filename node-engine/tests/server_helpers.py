@@ -24,6 +24,7 @@ from server.sim_device import DeviceSession, SimDevice
 from server.store import ProfileStore
 
 SEED = Path(__file__).parent.parent.parent / "profiles" / "default.json"
+TOKEN = "test-token"
 
 
 def free_port():
@@ -33,7 +34,7 @@ def free_port():
 
 
 class Env:
-    def __init__(self, tmp_path, dry_run=False):
+    def __init__(self, tmp_path, dry_run=False, allow_dev_origins=False):
         self.store = ProfileStore(tmp_path / "profiles", seed=SEED)
         profile = parse_profile(self.store.read("default.json"), "default.json")
         self.out = FakeExecutor()
@@ -42,7 +43,8 @@ class Env:
         self.session = DeviceSession(SimDevice(self.host), realtime=False)
         self.session.pump()
         self.port = free_port()
-        app = create_app(self.host, self.store, port=self.port)
+        app = create_app(self.host, self.store, port=self.port, token=TOKEN,
+                         allow_dev_origins=allow_dev_origins)
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port,
                                                     log_level="warning", lifespan="on"))
         self.thread = threading.Thread(target=self.server.run, daemon=True)
@@ -51,7 +53,9 @@ class Env:
         while not self.server.started:
             assert time.monotonic() < deadline, "server didn't start"
             time.sleep(0.01)
-        self.http = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", timeout=10)
+        # Like the GUI: every request carries this run's token.
+        self.http = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", timeout=10,
+                                 headers={"X-Grid-Token": TOKEN})
 
     # ---- driving the fake grid ------------------------------------------------
 
@@ -68,8 +72,9 @@ class Env:
 
     # ---- WebSocket ----------------------------------------------------------------
 
-    def ws(self, **kw):
-        return connect(f"ws://127.0.0.1:{self.port}/ws", open_timeout=5, **kw)
+    def ws(self, token=TOKEN, **kw):
+        query = f"?token={token}" if token is not None else ""
+        return connect(f"ws://127.0.0.1:{self.port}/ws{query}", open_timeout=5, **kw)
 
     def close(self):
         self.http.close()

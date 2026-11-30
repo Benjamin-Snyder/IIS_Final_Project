@@ -492,7 +492,7 @@ node-engine never depends on gui/.
     node-engine/.venv/bin/python -m app --sim           # fake grid; sim prompt in this terminal
     node-engine/.venv/bin/python -m app --port COM3     # real grid on that port
     node-engine/.venv/bin/python -m app                 # real grid, auto-detected
-    #   --dry-run  --profile FILE  --profiles-dir DIR  --http-port 8737  --no-browser  --raw-log
+    #   --dry-run  --profile FILE  --profiles-dir DIR  --http-port 8737  --no-browser  --raw-log  --dev
 
 It serves the API (and the built GUI) on `http://127.0.0.1:8737`. Every
 endpoint is listed, with a "try it" form, at `/api/docs`.
@@ -561,6 +561,7 @@ the repo:
 
 | Endpoint | Does |
 |---|---|
+| `GET /session` | this run's secret token (see "Local only" below) |
 | `GET /state` | the same full snapshot the WebSocket sends first |
 | `GET /catalog` | node types, controls (labels, symbols), kinds, how each kind is mapped, action types, key names with glyphs and browser key codes, current defaults. The GUI renders from this alone. |
 | `GET` / `PUT /settings` | engine defaults (deadzone, release point, distance hysteresis and step, knob step, …), `dry_run` (switchable at runtime), the serial mode/port, the profiles folder |
@@ -580,10 +581,31 @@ the repo:
 Errors: `422 {"errors": [{"path": "mappings[2].action.keys", "message": "unknown key 'comand' (did you mean 'cmd'?)"}]}`,
 or `400` / `404` / `409 {"error": "..."}`.
 
-**Local only.** The server binds to 127.0.0.1. It also refuses any request
-whose `Host` isn't `127.0.0.1`/`localhost`, or whose `Origin` isn't the app
-itself or the Vite dev server. Otherwise any website open in your browser
-could call it.
+**Local only.** No web page in your browser may drive this API: saving a
+profile is enough to make your next button press type a shell command.
+`server/api.py` (`LocalOnly`) enforces:
+
+- **Binding:** the server binds to 127.0.0.1 only.
+- **Host:** must be `127.0.0.1` or `localhost`. This blocks DNS-rebinding
+  pages.
+- **Origin:** a browser request must be same-origin. An `Origin` header, if
+  present, must be the app itself. A request the browser marks as
+  cross-site (`Sec-Fetch-Site`) is refused even without one.
+- **Token:** every change (anything but GET/HEAD) needs this run's secret
+  token in the `X-Grid-Token` header, and `/ws` needs it as `?token=`.
+  - The GUI fetches it from `GET /api/session`.
+  - Other pages can send requests to 127.0.0.1, but can't read the
+    responses (no CORS headers are ever sent), so they can't learn it.
+  - A new token is made every run.
+- **Dev server:** the Vite dev server's origin (`localhost:5173`) is only
+  accepted when the app runs with `--dev`.
+- **Serial ports:** `POST /serial/connect` only accepts a port this computer
+  lists right now, never an arbitrary path.
+
+From a terminal, fetch the token first:
+
+    TOKEN=$(curl -s http://127.0.0.1:8737/api/session | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+    curl -X POST -H "X-Grid-Token: $TOKEN" http://127.0.0.1:8737/api/panic
 
 ### WebSocket (`/ws`)
 
@@ -636,7 +658,7 @@ How `values` messages are sent:
 | `tests/test_ultrasonic.py` | the ultrasonic node: range, 0.5 cm threshold, end values, zones, steps, "no hand", hold zones |
 | `tests/test_edge_cases.py` | Ctrl+C / quit mid-action (real subprocess), panic mid-motion, node removed mid-macro, shared keys across nodes, garbage mid-sweep, long-run memory, lanes, max_pending |
 | `tests/test_live.py` | live mode's controller and its feedback-loop filter (no real keyboard used) |
-| `tests/test_server.py` | the server against the sim: profile CRUD and path errors, hot reload and switching releasing keys, settings, dry-run toggle, WebSocket snapshot/events, button taps never merged, analog floods coalesced, panic, Host/Origin |
+| `tests/test_server.py` | the server against the sim: profile CRUD and path errors, hot reload and switching releasing keys, settings, dry-run toggle, WebSocket snapshot/events, button taps never merged, analog floods coalesced, panic, Host/Origin/token guard, serial port check |
 | `tests/test_serial.py` | SerialSource over a pseudo-terminal (partial lines, bad bytes, unplug), unplug releasing keys, replug + resync, auto-detect |
 | `tests/test_store.py` | the profiles folder per OS, seeding, safe names, atomic writes |
 | `tests/test_app.py` | `python -m app --sim` as a real process: banner, API, quit and Ctrl+C |
