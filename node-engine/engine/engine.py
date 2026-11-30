@@ -75,6 +75,30 @@ class Engine(EngineStub):
             {"slot": s, "node": e["node"], "values": list(e["values"])}
             for s, e in sorted(self.nodes.items())]})
 
+    # ---- profile switch / hot reload ------------------------------------------
+
+    def set_profile(self, profile):
+        """Switch to `profile`, or reload the active one after it was edited.
+        Call it on the thread that owns this engine (the server's engine thread).
+
+        HOT RELOAD SAFETY: first cancel everything queued and release every key
+        (the panic path), because the old profile's holds and macros mean
+        nothing under the new one. Then rebuild the step baselines and zones
+        from the current grid exactly like a resync: nothing fires and nothing
+        is pressed. A control that is still held (a button, a switch that is
+        on, a hand in a hold zone) acts again only after it changes."""
+        self.runner.panic()
+        self.profile = profile
+        self.rebuild()
+
+    def rebuild(self):
+        """Forget all held/step/zone memory and rebuild it from the current grid
+        without firing anything (also used after a USB disconnect)."""
+        self.map_state = EngineState()
+        self._apply({"t": "state", "nodes": [
+            {"slot": s, "node": e["node"], "values": list(e["values"])}
+            for s, e in sorted(self.nodes.items())]})
+
     # ---- panic / shutdown ----------------------------------------------------
 
     def panic(self):
@@ -135,14 +159,20 @@ def _grouped(actions):
     return out
 
 
-def make_runner(dry_run, log, executor=None, sleep=None, history_limit=None):
-    """ActionRunner with the right executor. Real output imports pynput lazily."""
+def make_executor(dry_run, history_limit=None):
+    """The output for real keys (pynput, imported lazily) or a dry run."""
+    if dry_run:
+        from engine.executor import FakeExecutor
+        return FakeExecutor(max_events=history_limit)
+    from engine.keyboard import KeyboardExecutor
+    return KeyboardExecutor()
+
+
+def make_runner(dry_run, log, executor=None, sleep=None, history_limit=None, on_start=None, on_keys=None):
+    """ActionRunner with the right executor. Real output imports pynput lazily.
+    on_start / on_keys are optional observers (see ActionRunner)."""
     from engine.runner import ActionRunner
     if executor is None:
-        if dry_run:
-            from engine.executor import FakeExecutor
-            executor = FakeExecutor(max_events=history_limit)
-        else:
-            from engine.keyboard import KeyboardExecutor
-            executor = KeyboardExecutor()
-    return ActionRunner(executor, on_error=lambda m: log.write(ENGINE, f"error: {m}"), sleep=sleep)
+        executor = make_executor(dry_run, history_limit)
+    return ActionRunner(executor, on_error=lambda m: log.write(ENGINE, f"error: {m}"), sleep=sleep,
+                        on_start=on_start, on_keys=on_keys)

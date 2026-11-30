@@ -28,8 +28,10 @@ From `node-engine/`:
     python3 -m venv .venv
     .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 
-`requirements.txt` is the runtime dependency (pynput, for keyboard output).
-`requirements-dev.txt` is pytest. Tests and `--dry-run` never import pynput.
+`requirements.txt` has the runtime dependencies: pynput (keyboard output),
+FastAPI + uvicorn + websockets (the local server for the GUI) and pyserial
+(the real grid). `requirements-dev.txt` adds pytest and httpx. Tests and
+`--dry-run` never press a key.
 
 ### macOS permissions (required for real key output)
 
@@ -457,7 +459,8 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `engine/kinds.py` | how each control KIND is mapped (shapes, step/zone names, per-kind defaults) |
 | `engine/runner.py` | ActionRunner: one worker, per-control lanes, max_pending, panic, close |
 | `engine/safety.py` | atexit + signal hooks that release every key |
-| `engine/engine.py` | Engine: the stub plus mapping and output |
+| `engine/engine.py` | Engine: the stub plus mapping and output; hot reload (`set_profile`) |
+| `engine/serial_source.py` | SerialSource: the real grid over USB (pyserial), port listing |
 
 ### Why it's built this way
 
@@ -477,6 +480,147 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
   worker thread.
 
 
+## Server (for the GUI)
+
+`server/` is a layer **on top of** the engine: nothing in `engine/` imports
+it, and the CLI tools above still run headless exactly as before. The
+one-command launcher lives at the repo root, in `app/`, because it's the one
+piece that knows about both the engine and the GUI's built files, so
+node-engine never depends on gui/.
+
+    # from the repo root
+    node-engine/.venv/bin/python -m app --sim           # fake grid; sim prompt in this terminal
+    node-engine/.venv/bin/python -m app --port COM3     # real grid on that port
+    node-engine/.venv/bin/python -m app                 # real grid, auto-detected
+    #   --dry-run  --profile FILE  --profiles-dir DIR  --http-port 8737  --no-browser  --raw-log
+
+It serves the API (and the built GUI) on `http://127.0.0.1:8737`. Every
+endpoint is listed, with a "try it" form, at `/api/docs`.
+
+### Threading
+
+```
+ serial reader thread ──("line", text)────────┐
+ (owns the port; reconnect loop)             │
+ sim cable (--sim) ──────("line", text)───────┤
+                                             ▼
+ asyncio thread ────────("call", fn, ..)──▶ ENGINE THREAD ── Engine.handle_line → mapper → runner.submit
+ (uvicorn: REST + WebSocket)                 │  owns the Engine, profile, mapper state, grid, connection
+ sim prompt (--sim) ─────("call", fn, ..)─────┘            │ events
+                                                          ▼
+ runner worker thread ── action / keys_held ──────▶  EventBus ──call_soon_threadsafe──▶ WebSocket clients
+```
+
+- **One thread owns all engine state.** The engine thread
+  (`server/host.py`) is the only one that touches the Engine, its profile,
+  its mapper state, the grid and the connection status. Everyone else puts a
+  message in its **inbox**, and waits on a Future if it needs an answer. It
+  handles one message at a time, in order: no locks around engine state, and
+  a profile switch can never land halfway through mapping a line.
+- **Lines from the grid** come from the serial reader thread
+  (`server/serial_link.py`). With `--sim`, the simulator puts lines straight
+  into the inbox, so a line it sent is always handled before any later
+  request.
+- **The runner's worker** executes actions as before, and reports "action
+  started" and "keys held changed" to the EventBus.
+- **The EventBus** (`server/events.py`) takes events from any thread and
+  passes them to the asyncio loop, where each WebSocket client has its own
+  queue.
+- **With `--sim`**, the simulator acts like a separate device
+  (`server/sim_device.py`). The terminal prompt runs on the main thread, and
+  uvicorn runs in a background thread. Without `--sim`, the main thread just
+  waits for Ctrl+C.
+
+### Safety paths (no key stays stuck)
+
+| When | What happens |
+|---|---|
+| a profile is switched, or the active one is saved | every key is released and queued actions are cancelled (the panic path); then baselines are rebuilt from the grid without firing anything. A control that's still held acts again only after it changes. |
+| the USB cable is unplugged | every key is released, the grid is marked stale (the GUI dims it), and the link retries every second. The next `hello` resyncs. |
+| "disconnect" in the GUI | the same as unplugging |
+| dry-run switched on/off | every key is released on the old output before switching |
+| quit, Ctrl+C, SIGTERM, a crash | the port closes, then every key is released (the same hooks as the CLI) |
+
+### Where profiles live
+
+The GUI keeps profiles and `settings.json` in a per-user folder, outside
+the repo:
+
+| OS | Folder |
+|---|---|
+| macOS / Linux | `~/.modular-grid/` |
+| Windows | `%APPDATA%\modular-grid\` (C:\Users\you\AppData\Roaming\modular-grid) |
+
+- On first run it's created and seeded with a copy of `profiles/default.json`.
+- `--profiles-dir DIR` uses another folder.
+- The path is printed at startup and shown in the GUI's Settings panel.
+- `settings.json` holds the active profile, dry-run, your engine-default
+  overrides, and the last serial port.
+
+### REST API (`/api/...`)
+
+| Endpoint | Does |
+|---|---|
+| `GET /state` | the same full snapshot the WebSocket sends first |
+| `GET /catalog` | node types, controls (labels, symbols), kinds, how each kind is mapped, action types, key names with glyphs and browser key codes, current defaults. The GUI renders from this alone. |
+| `GET` / `PUT /settings` | engine defaults (deadzone, release point, distance hysteresis and step, knob step, …), `dry_run` (switchable at runtime), the serial mode/port, the profiles folder |
+| `GET /profiles` | list: file, name, active, valid |
+| `GET /profiles/{file}` | the raw JSON plus `errors: [{path, message}]` |
+| `PUT /profiles/{file}` | save. Invalid → **422**, and nothing is written. Saving the active profile hot-reloads it. |
+| `POST /profiles` | new (`{name}`) or import (`{name, data}`) |
+| `POST /profiles/{file}/rename` | `{name}` |
+| `POST /profiles/{file}/duplicate` | `{name}` |
+| `DELETE /profiles/{file}` | 409 if it's the active profile |
+| `POST /profiles/{file}/activate` | invalid → 422 (never activated) |
+| `POST /profiles/validate` | check a draft without saving |
+| `GET /serial/ports` | `[{device, description, chip, likely_esp32}]` |
+| `POST /serial/connect` `{port}` · `POST /serial/disconnect` | 409 with `--sim` |
+| `POST /panic` | release every key |
+
+Errors: `422 {"errors": [{"path": "mappings[2].action.keys", "message": "unknown key 'comand' (did you mean 'cmd'?)"}]}`,
+or `400` / `404` / `409 {"error": "..."}`.
+
+**Local only.** The server binds to 127.0.0.1. It also refuses any request
+whose `Host` isn't `127.0.0.1`/`localhost`, or whose `Origin` isn't the app
+itself or the Vite dev server. Otherwise any website open in your browser
+could call it.
+
+### WebSocket (`/ws`)
+
+Server → GUI only.
+1. On every connect, the GUI gets a full **`snapshot`** first, then events.
+2. The client is subscribed *before* the snapshot is taken.
+3. Events the snapshot already includes (by `seq`) are dropped.
+
+So the GUI rebuilds from the engine's full state after any reconnect, and
+nothing is missed or applied twice.
+
+| `type` | Fields |
+|---|---|
+| `snapshot` | `seq`, `connection`, `grid {slots, stale, nodes{slot: {node, values}}}`, `keys_held`, `profile {file, name}`, `dry_run`, `recent_actions` |
+| `connection` | `status` (`connected` / `simulated` / `disconnected` / `reconnecting`), `transport`, `port`, `fw`, `slots`, `reason` |
+| `node_added` / `node_removed` | `slot`, `node`, `values` / `slot` |
+| `grid` | full `nodes` + `stale` (after a resync, or marked stale on disconnect) |
+| `values` | `changes: [{slot, control, value}]` |
+| `keys_held` | `keys` (the full set each time) |
+| `action` | `text`, `slot`, `control`, `latency_ms` |
+| `warning` / `grid_error` | `msg` (+ `slot`) |
+| `profile` | `file`, `name`, `reason` (`activated` / `reloaded` / `renamed`) |
+| `dry_run` | `enabled` |
+| `panic` | (nothing) |
+
+How `values` messages are sent:
+- **Buttons and switches are never merged.** Every press/release and
+  on/off is its own `values` message, in order, so a tap shorter than one
+  frame still reaches the GUI.
+- **Analog values (axis, distance, knob) are coalesced.** Only the latest
+  value per control is kept, flushed at up to 60 Hz, so a sweep can't flood
+  the GUI, and the latest value always arrives.
+- **Order is kept.** Pending analog values are flushed before any other
+  message.
+- **A client that falls far behind** is disconnected, and gets a fresh
+  snapshot when it reconnects.
+
 ## Tests
 
     .venv/bin/python -m pytest
@@ -492,6 +636,10 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `tests/test_ultrasonic.py` | the ultrasonic node: range, 0.5 cm threshold, end values, zones, steps, "no hand", hold zones |
 | `tests/test_edge_cases.py` | Ctrl+C / quit mid-action (real subprocess), panic mid-motion, node removed mid-macro, shared keys across nodes, garbage mid-sweep, long-run memory, lanes, max_pending |
 | `tests/test_live.py` | live mode's controller and its feedback-loop filter (no real keyboard used) |
+| `tests/test_server.py` | the server against the sim: profile CRUD and path errors, hot reload and switching releasing keys, settings, dry-run toggle, WebSocket snapshot/events, button taps never merged, analog floods coalesced, panic, Host/Origin |
+| `tests/test_serial.py` | SerialSource over a pseudo-terminal (partial lines, bad bytes, unplug), unplug releasing keys, replug + resync, auto-detect |
+| `tests/test_store.py` | the profiles folder per OS, seeding, safe names, atomic writes |
+| `tests/test_app.py` | `python -m app --sim` as a real process: banner, API, quit and Ctrl+C |
 
 The tests listed above sit alongside the existing simulator and validator tests.
 

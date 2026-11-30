@@ -85,10 +85,18 @@ class RunnerStats:
 
 
 class ActionRunner:
-    def __init__(self, executor, on_error=None, sleep=None, clock=time.monotonic):
+    def __init__(self, executor, on_error=None, sleep=None, clock=time.monotonic,
+                 on_start=None, on_keys=None):
+        """Optional observers (the server uses them; the CLI doesn't):
+          on_start(lane, action, latency_s)  an action started running
+          on_keys(keys)                      the physically held keys changed
+        Both are called on the worker thread (or a panicking thread) while the
+        runner's lock is held, so they must be quick and must not call back
+        into the runner."""
         self.executor = executor
         self.on_error = on_error or (lambda msg: None)
-        self.tracker = KeyTracker(executor, on_error=self.on_error)
+        self.on_start = on_start or (lambda lane, action, latency: None)
+        self.tracker = KeyTracker(executor, on_error=self.on_error, on_change=on_keys)
         self.stats = RunnerStats()
         self._sleep = sleep
         self._clock = clock
@@ -192,6 +200,15 @@ class ActionRunner:
         with self._cv:
             return self.tracker.held_keys()
 
+    def set_executor(self, executor):
+        """Switch output (real keys <-> dry run) at runtime. Everything pending
+        is cancelled and every key is released on the OLD output first, so
+        nothing can stay stuck on either side."""
+        with self._cv:
+            self.panic()
+            self.executor = executor
+            self.tracker.executor = executor
+
     def depth(self):
         with self._cv:
             return len(self._pending)
@@ -243,6 +260,7 @@ class ActionRunner:
         self.stats.latencies.append(latency)
         self.stats.recent.append((now, latency, item.action.describe()))
         self.stats.executed += 1
+        self.on_start(item.lane, item.action, latency)
         if isinstance(item.action, Macro):
             self._advance(_MacroRun(item, holder=f"macro#{next(self._ids)}"))
             return

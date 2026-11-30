@@ -25,6 +25,7 @@ import os
 from dataclasses import dataclass
 
 from engine import defaults
+from engine import defaults as _defaults
 from engine.actions import Delay, Hold, KeyDown, KeyUp, Macro, Tap, TypeText
 from engine.keys import ComboError, parse_combo
 from engine.kinds import AXIS_DIRECTIONS, RANGE_KINDS, SWITCH_OFF_HOLD_REASON
@@ -35,11 +36,9 @@ PROFILE_VERSION = 1
 # repo_root/profiles. A bare filename given to --profile is looked up here.
 PROFILES_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "profiles"))
 
-# Defaults for every feel setting live in engine/defaults.py (per kind in
-# engine/kinds.py).
+# Defaults for every feel setting live in engine/defaults.py. The parser takes
+# a Defaults object so the GUI's settings can override them at runtime.
 DEFAULT_MAX_PENDING = defaults.MAX_PENDING
-DEFAULT_DEADZONE = defaults.DEADZONE
-DEFAULT_DEACTIVATE_AT = defaults.DEACTIVATE_AT
 MAX_DELAY_MS = defaults.MAX_DELAY_MS
 
 # Allowed on every object; ignored by the engine. Lets example profiles
@@ -48,7 +47,13 @@ COMMENT = "_comment"
 
 
 class ProfileError(Exception):
-    """The profile can't be used. str() lists every problem, one per line."""
+    """The profile can't be used. str() lists every problem, one per line
+    ("file: path: message"); `.items` has the same as [(path, message)] for
+    the GUI, which shows each message on the field at `path`."""
+
+    def __init__(self, text, items=()):
+        super().__init__(text)
+        self.items = list(items)
 
 
 # ---- loaded profile model -------------------------------------------------
@@ -135,38 +140,44 @@ def resolve_profile_path(arg):
     return arg
 
 
-def load_profile(arg):
+def load_profile(arg, defaults=None):
     path = resolve_profile_path(arg)
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
     except OSError as e:
-        raise ProfileError(f"{path}: can't read profile ({e.strerror})") from None
+        msg = f"can't read profile ({e.strerror})"
+        raise ProfileError(f"{path}: {msg}", [("(file)", msg)]) from None
     try:
         data = json.loads(text)
     except ValueError as e:
-        raise ProfileError(f"{path}: not valid JSON ({e})") from None
-    return parse_profile(data, path)
+        msg = f"not valid JSON ({e})"
+        raise ProfileError(f"{path}: {msg}", [("(json)", msg)]) from None
+    return parse_profile(data, path, defaults)
 
 
-def parse_profile(data, path="<profile>"):
-    """Validate an already-decoded profile. Raises ProfileError."""
-    p = _Parser(path)
+def parse_profile(data, path="<profile>", defaults=None):
+    """Validate an already-decoded profile. Raises ProfileError.
+
+    `defaults` (an engine.defaults.Defaults) supplies every setting a mapping
+    leaves out; None means the built-in defaults."""
+    p = _Parser(path, defaults or _defaults.Defaults())
     profile = p.profile(data)
     if p.errors:
-        raise ProfileError("\n".join(f"{path}: {e}" for e in p.errors))
+        raise ProfileError("\n".join(f"{path}: {where}: {msg}" for where, msg in p.errors), p.errors)
     return profile
 
 
 class _Parser:
     """Collects every error (with its JSON path) instead of stopping at the first."""
 
-    def __init__(self, path):
+    def __init__(self, path, defaults):
         self.path = path
-        self.errors = []
+        self.defaults = defaults
+        self.errors = []           # [(path, message)]
 
     def err(self, where, msg):
-        self.errors.append(f"{where}: {msg}")
+        self.errors.append((where, msg))
         return None
 
     # generic field helpers
@@ -321,8 +332,9 @@ class _Parser:
         span = hi - lo
         self.fields(m, where, base + ("mode",), ("label", "step", k.increase, k.decrease,
                                                  "reverse_hysteresis", "max_pending"))
-        step = self.number(m, "step", where, k.step, 0.0, span, lo_open=True)
-        rev = self.number(m, "reverse_hysteresis", where, k.reverse_hysteresis, 0.0, span)
+        step = self.number(m, "step", where, k.default(self.defaults, "step"), 0.0, span, lo_open=True)
+        rev = self.number(m, "reverse_hysteresis", where, k.default(self.defaults, "reverse_hysteresis"),
+                          0.0, span)
         pending = self.max_pending(m, where)
         inc = self.optional_action(m, k.increase, where, False, k.no_hold_reason)
         dec = self.optional_action(m, k.decrease, where, False, k.no_hold_reason)
@@ -365,7 +377,8 @@ class _Parser:
         # so profiles with many small zones stay usable.
         edges = (lo,) + boundaries + (hi,)
         narrowest = min(b - a for a, b in zip(edges, edges[1:]))
-        hyst = self.number(m, "hysteresis", where, min(k.zone_hysteresis, narrowest / 4), 0.0, narrowest / 2)
+        hyst = self.number(m, "hysteresis", where, min(k.default(self.defaults, "zone_hysteresis"), narrowest / 4),
+                           0.0, narrowest / 2)
         if hyst is None or bad:
             return None
         return ZonesMapping(slot, node, control, boundaries, tuple(actions), hyst)
@@ -410,8 +423,8 @@ class _Parser:
         self.fields(m, where, base, ("label", "deadzone", "deactivate_at", neg_name, pos_name))
         if m.get(neg_name) is None and m.get(pos_name) is None:
             return self.err(where, f"axis mapping needs {neg_name!r} and/or {pos_name!r}")
-        dz = self.number(m, "deadzone", where, DEFAULT_DEADZONE, 0.0, 1.0, lo_open=True)
-        off = self.number(m, "deactivate_at", where, DEFAULT_DEACTIVATE_AT, 0.0, 1.0)
+        dz = self.number(m, "deadzone", where, self.defaults.deadzone, 0.0, 1.0, lo_open=True)
+        off = self.number(m, "deactivate_at", where, self.defaults.deactivate_at, 0.0, 1.0)
         if dz is not None and off is not None and off >= dz:
             self.err(f"{where}.deactivate_at",
                      f"must be lower than deadzone ({off:g} >= {dz:g}); that gap is the hysteresis")

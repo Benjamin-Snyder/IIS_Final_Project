@@ -67,3 +67,10 @@ fp-info-cache
 _autosave-*
 *.lck
 ~$*
+
+# ---- App ----
+# The GUI keeps profiles + settings.json in ~/.modular-grid by default. If
+# someone points --profiles-dir at the repo's profiles/ folder, don't commit
+# their settings.
+profiles/settings.json
+profiles/settings.json.bad

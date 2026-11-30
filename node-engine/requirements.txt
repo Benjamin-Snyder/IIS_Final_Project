@@ -1,1 +1,6 @@
-pynput>=1.8.2
+# Runtime: the engine, real keyboard output, and the local server for the GUI.
+pynput>=1.8.2        # keyboard output (and live-keys mode's key tap on macOS)
+fastapi>=0.115       # local REST + WebSocket API (server/)
+uvicorn>=0.30        # runs that API on 127.0.0.1
+websockets>=13       # WebSocket support for uvicorn (and the tests' client)
+pyserial>=3.5        # the real grid over USB serial

@@ -1,1 +1,2 @@
 pytest
+httpx                # HTTP client for the server tests

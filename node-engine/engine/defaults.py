@@ -53,3 +53,71 @@ DISTANCE_ZONE_HYSTERESIS = 1.0     # "zones" mode: cm past a boundary to change 
 
 # Macros (a limit, not a feel setting)
 MAX_DELAY_MS = 60_000      # longest allowed single delay step
+
+
+# ---- runtime overrides ------------------------------------------------------
+# The GUI's Settings panel can change some defaults without editing this file.
+# They're stored in the user's settings.json and passed to the profile parser
+# as a Defaults object. The VALUES above stay the single source of the
+# out-of-the-box defaults; Defaults() with no arguments is exactly them.
+
+from dataclasses import asdict, dataclass, fields, replace  # noqa: E402
+
+
+@dataclass(frozen=True)
+class Defaults:
+    deadzone: float = DEADZONE
+    deactivate_at: float = DEACTIVATE_AT
+    knob_step: float = STEP
+    knob_reverse_hysteresis: float = REVERSE_HYSTERESIS
+    knob_zone_hysteresis: float = ZONE_HYSTERESIS
+    distance_step: float = DISTANCE_STEP
+    distance_reverse_hysteresis: float = DISTANCE_REVERSE_HYSTERESIS
+    distance_zone_hysteresis: float = DISTANCE_ZONE_HYSTERESIS
+
+    def to_dict(self):
+        return asdict(self)
+
+
+# name -> (lowest, highest, lowest is excluded). Checked by with_overrides().
+DEFAULT_LIMITS = {
+    "deadzone": (0.0, 1.0, True),
+    "deactivate_at": (0.0, 1.0, False),
+    "knob_step": (0.0, 1.0, True),
+    "knob_reverse_hysteresis": (0.0, 1.0, False),
+    "knob_zone_hysteresis": (0.0, 0.5, False),
+    "distance_step": (0.0, 398.0, True),
+    "distance_reverse_hysteresis": (0.0, 398.0, False),
+    "distance_zone_hysteresis": (0.0, 199.0, False),
+}
+
+
+def with_overrides(base, overrides):
+    """A new Defaults with `overrides` ({name: number}) applied.
+
+    Returns (defaults, errors); errors is a list of (path, message) using the
+    same path style as profile errors, e.g. ("defaults.deadzone", "...").
+    """
+    errors = []
+    known = {f.name for f in fields(Defaults)}
+    clean = {}
+    if not isinstance(overrides, dict):
+        return base, [("defaults", "must be an object")]
+    for name, v in overrides.items():
+        where = f"defaults.{name}"
+        if name not in known:
+            errors.append((where, f"unknown setting (known: {', '.join(sorted(known))})"))
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+            errors.append((where, f"must be a number, got {v!r}"))
+            continue
+        lo, hi, lo_open = DEFAULT_LIMITS[name]
+        if (v <= lo if lo_open else v < lo) or v > hi:
+            errors.append((where, f"{v!r} is out of range {'(' if lo_open else '['}{lo:g}, {hi:g}]"))
+            continue
+        clean[name] = float(v)
+    result = replace(base, **clean)
+    if not errors and result.deactivate_at >= result.deadzone:
+        errors.append(("defaults.deactivate_at", f"must be lower than deadzone "
+                                                 f"({result.deactivate_at:g} >= {result.deadzone:g})"))
+    return (base, errors) if errors else (result, [])

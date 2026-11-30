@@ -16,7 +16,6 @@ catalog endpoint all read this module, so they can't disagree.
 
 from dataclasses import dataclass
 
-from engine import defaults
 from protocol.catalog import KIND_UNITS, NO_DETECTION
 
 # Direction names for each axis control, by the control's catalog label:
@@ -29,9 +28,9 @@ class RangeKind:
     """A kind whose value moves over a range, mapped by "steps" or "zones"."""
     increase: str                # steps: field for the action as the value goes UP
     decrease: str                # ...and as it goes DOWN
-    step: float                  # default step size
-    reverse_hysteresis: float    # default extra movement to step back the other way
-    zone_hysteresis: float       # default for zones (capped at 1/4 of the narrowest zone)
+    prefix: str                  # its defaults in engine.defaults.Defaults: "<prefix>_step",
+                                 # "<prefix>_reverse_hysteresis", "<prefix>_zone_hysteresis"
+                                 # (zone hysteresis is capped at 1/4 of the narrowest zone)
     zone_boundaries: bool        # True: zones split at the profile's "boundaries";
                                  # False: "zones" alone makes N equal-width zones
     zone_hold: bool              # may a zone's action be a hold (held while inside it)?
@@ -39,19 +38,20 @@ class RangeKind:
     unit: str = ""
     no_detection: float = None   # a reading that means "nothing there" (steps ignore it)
 
+    def default(self, defaults, name):
+        """This kind's default for `name` ("step", "reverse_hysteresis" or
+        "zone_hysteresis") from a Defaults object (engine/defaults.py)."""
+        return getattr(defaults, f"{self.prefix}_{name}")
+
 
 RANGE_KINDS = {
     "knob": RangeKind(
-        increase="clockwise", decrease="counterclockwise",
-        step=defaults.STEP, reverse_hysteresis=defaults.REVERSE_HYSTERESIS,
-        zone_hysteresis=defaults.ZONE_HYSTERESIS,
+        increase="clockwise", decrease="counterclockwise", prefix="knob",
         zone_boundaries=False, zone_hold=False,
         no_hold_reason="hold isn't allowed on a knob (a knob step or zone has no release); "
                        "use tap, type or macro"),
     "distance": RangeKind(
-        increase="farther", decrease="closer",
-        step=defaults.DISTANCE_STEP, reverse_hysteresis=defaults.DISTANCE_REVERSE_HYSTERESIS,
-        zone_hysteresis=defaults.DISTANCE_ZONE_HYSTERESIS,
+        increase="farther", decrease="closer", prefix="distance",
         zone_boundaries=True, zone_hold=True,
         no_hold_reason="hold isn't allowed in steps mode (a step has no release); "
                        "use tap, type or macro",
