@@ -8,11 +8,19 @@ accepts:
 
 Only `input` can fire. `added`/`state` set baselines and `removed`/`state`
 may release holds, exactly as described in engine/mapper.py.
+
+LANES: every action is submitted on its control's lane (e.g.
+"slot0/buttons4/c3"), so one control's macro delay never holds up another
+control (see engine/runner.py). When a node is removed, replaced, or gone
+after a resync, its lanes are cancelled: a macro it started stops, and any
+key that macro still had down is released.
 """
 
 from engine.log import ACTION, DRY_RUN, ENGINE
+from engine.actions import Press, Release
 from engine.mapper import UNMAPPED, WRONG_NODE, map_event
-from engine.state import EngineState
+from engine.profile import KnobSteps
+from engine.state import EngineState, holder_name
 from engine.stub import EngineStub
 
 
@@ -29,13 +37,20 @@ class Engine(EngineStub):
 
     def _on_input(self, msg):
         self._pending = []
+        self._pending_lane = self._pending_cap = None
         super()._on_input(msg)          # calls _input_note() if the input is valid
         actions, self._pending = self._pending, []
-        self._run(actions)
+        self._run(actions, self._pending_lane, self._pending_cap)
 
     def _input_note(self, msg):
+        node = self.map_state.slots.get(msg["slot"])
         result = self._map(msg)
         self._pending = result.actions
+        if node is not None:
+            self._pending_lane = holder_name(msg["slot"], node, msg["control"])
+            mapping = self.profile.lookup(msg["slot"], node, msg["control"])
+            if isinstance(mapping, KnobSteps):
+                self._pending_cap = mapping.max_pending
         if result.status == UNMAPPED:
             return " (unmapped)"
         if result.status == WRONG_NODE:
@@ -77,18 +92,35 @@ class Engine(EngineStub):
         return result
 
     def _apply(self, event):
+        before = dict(self.map_state.slots)
         result = self._map(event)
         for note in result.notes:
             self._say(f"warning: {note}")
+        # A node that is gone (removed, replaced, or missing after a resync)
+        # can't keep running macros. Cancel first, then queue its releases.
+        for slot, node in before.items():
+            replaced = event["t"] == "added" and event["slot"] == slot
+            if replaced or self.map_state.slots.get(slot) != node:
+                if self.runner.cancel_lanes(f"slot{slot}/"):
+                    self._say(f"slot {slot}: cancelled actions still running for the old {node}")
         self._run(result.actions)
 
-    def _run(self, actions):
+    def _run(self, actions, lane=None, max_pending=None):
         if not actions:
             return
         label = DRY_RUN if self.dry_run else ACTION
         for text, count in _grouped(actions):
             self.log.write(label, text if count == 1 else f"{text} ×{count}")
-        self.runner.submit(actions)
+        for action in actions:
+            self.runner.submit([action], _lane_of(action, lane), max_pending)
+
+
+def _lane_of(action, lane):
+    """Press/Release carry their holder ("slot2/joystick/c0/left"); its lane is
+    the control part ("slot2/joystick/c0"). Everything else uses the event's lane."""
+    if isinstance(action, (Press, Release)):
+        return "/".join(action.holder.split("/")[:3])
+    return lane or "main"
 
 
 def _grouped(actions):
@@ -103,13 +135,13 @@ def _grouped(actions):
     return out
 
 
-def make_runner(dry_run, log, executor=None, sleep=None):
+def make_runner(dry_run, log, executor=None, sleep=None, history_limit=None):
     """ActionRunner with the right executor. Real output imports pynput lazily."""
     from engine.runner import ActionRunner
     if executor is None:
         if dry_run:
             from engine.executor import FakeExecutor
-            executor = FakeExecutor()
+            executor = FakeExecutor(max_events=history_limit)
         else:
             from engine.keyboard import KeyboardExecutor
             executor = KeyboardExecutor()

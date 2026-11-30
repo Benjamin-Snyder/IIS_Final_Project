@@ -185,6 +185,13 @@ def _knob_steps(m, value, st):
     that is 6 steps (0.30), and the baseline becomes 0.72, so the leftover
     0.03 counts toward the next step instead of being lost. One fast turn can
     therefore fire many steps from a single message.
+
+    REVERSE HYSTERESIS: a knob resting between two step points with noise of
+    about ±step/2 can step up, then straight back down, forever. With
+    reverse_hysteresis > 0, moving AGAINST the direction of the last fired
+    step needs that much extra movement before the first reversed step fires.
+    The extra is only "paid" once per reversal: after it, steps fire every
+    `step` again. Default 0 = no extra (plain behaviour).
     """
     key = (m.slot, m.control)
     base = st.knob_baseline.get(key)
@@ -192,11 +199,16 @@ def _knob_steps(m, value, st):
         st.knob_baseline[key] = value
         return []
     diff = value - base
-    steps = math.floor(abs(diff) / m.step + EPS)
-    if steps == 0:
-        return []
     sign = 1 if diff > 0 else -1
+    distance = abs(diff)
+    last_dir = st.knob_dir.get(key)
+    if last_dir is not None and sign != last_dir:
+        distance -= m.reverse_hysteresis   # reversing: pay the extra first
+    steps = math.floor(distance / m.step + EPS) if distance > 0 else 0
+    if steps <= 0:
+        return []
     st.knob_baseline[key] = round(base + sign * steps * m.step, 9)
+    st.knob_dir[key] = sign
     action = m.clockwise if sign > 0 else m.counterclockwise
     return [action] * steps if action else []
 

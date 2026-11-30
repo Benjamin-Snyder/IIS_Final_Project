@@ -11,6 +11,7 @@ Implementations:
 """
 
 import threading
+from collections import deque
 from abc import ABC, abstractmethod
 
 
@@ -31,8 +32,11 @@ class Executor(ABC):
 class FakeExecutor(Executor):
     """Records what it would have done, e.g. [("down","cmd"), ("up","cmd"), ("type","hi")]."""
 
-    def __init__(self):
-        self.events = []
+    def __init__(self, max_events=None):
+        """max_events=None keeps every event (tests). --dry-run passes a limit
+        so a long session can't grow memory; physically_down() is then only
+        reliable while fewer than max_events have happened."""
+        self.events = [] if max_events is None else deque(maxlen=max_events)
         self._lock = threading.Lock()
 
     def key_down(self, key):

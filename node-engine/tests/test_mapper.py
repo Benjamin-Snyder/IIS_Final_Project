@@ -99,8 +99,9 @@ def test_replacing_a_node_releases_its_holds():
 
 # ---- knob steps --------------------------------------------------------------
 
-def steps_profile(step=None, cw=None, ccw=None):
-    m = {"slot": 1, "node": "knob", "control": 0, "mode": "steps",
+def steps_profile(step=None, cw=None, ccw=None, rev=0.0):
+    # rev=0: these tests check step counting itself; reversal cost is tested separately.
+    m = {"slot": 1, "node": "knob", "control": 0, "mode": "steps", "reverse_hysteresis": rev,
          "clockwise": cw or tap("volumeup"), "counterclockwise": ccw or tap("volumedown")}
     if step:
         m["step"] = step
@@ -178,7 +179,7 @@ def test_knob_zone_on_add_does_not_fire_and_skipped_zones_dont_fire():
 
 
 def test_knob_zone_hysteresis_prevents_boundary_flicker():
-    p = zones_profile()                                # default hysteresis 0.02
+    p = zones_profile(hysteresis=0.02)
     edge = 1 / 3
     jitter = [knob(0, round(edge + d, 3)) for d in (0.01, -0.01, 0.015, -0.005, 0.01)]
     acts, _, _ = feed(p, added(0, "knob", [0.2]), *jitter)
@@ -217,7 +218,7 @@ def test_joystick_deadzone():
 
 
 def test_joystick_hysteresis_no_flicker_at_edge():
-    p = joy_profile()
+    p = joy_profile(off=0.25)
     edge = [axis(2, 0, v) for v in (-0.31, -0.29, -0.31, -0.28, -0.3, -0.26, -0.32)]
     acts, _, _ = feed(p, JOY, *edge)
     assert acts == [Press(("a",), LEFT)]               # one press, no release

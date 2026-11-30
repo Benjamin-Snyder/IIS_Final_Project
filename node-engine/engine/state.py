@@ -10,6 +10,8 @@ What lives here:
                  Set from `added`/`state` without firing (a node's first value
                  is a starting point, not a movement), then advanced by WHOLE
                  steps only, so leftover movement carries into the next event.
+  knob_dir       (slot, control) -> +1 / -1, direction of the last fired step
+                 (for reverse_hysteresis).
   knob_zone      (slot, control) -> index of the zone the knob is in now.
   axis_active    (slot, control) -> "neg", "pos" or absent. Which end of an
                  axis is past the deadzone (with hysteresis, see mapper.py).
@@ -31,15 +33,16 @@ class EngineState:
     knob_zone: dict = field(default_factory=dict)
     axis_active: dict = field(default_factory=dict)
     holds: dict = field(default_factory=dict)
+    knob_dir: dict = field(default_factory=dict)
 
     def copy(self):
         """Copy every table so the mapper never mutates the caller's state."""
         return EngineState(dict(self.slots), dict(self.knob_baseline), dict(self.knob_zone),
-                           dict(self.axis_active), dict(self.holds))
+                           dict(self.axis_active), dict(self.holds), dict(self.knob_dir))
 
     def forget_slot(self, slot):
         """Drop knob/axis memory for a slot (holds are released separately)."""
-        for table in (self.knob_baseline, self.knob_zone, self.axis_active):
+        for table in (self.knob_baseline, self.knob_zone, self.axis_active, self.knob_dir):
             for key in [k for k in table if k[0] == slot]:
                 del table[key]
         self.slots.pop(slot, None)

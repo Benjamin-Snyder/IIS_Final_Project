@@ -49,12 +49,12 @@ def test_hold_press_release(rigs):
 
 
 def test_hold_and_node_removed_releases(rigs):
-    r = rigs(btn(0, 1, hold("cmd"))).do("add 0 buttons4", "press 0 1", "remove 0")
+    r = rigs(btn(0, 1, hold("cmd"))).do("add 0 buttons4", "press 0 1").do("remove 0")
     assert r.held() == [] and r.events == [("down", "cmd"), ("up", "cmd")]
 
 
 def test_joystick_click_held_and_removed_releases(rigs):
-    r = rigs(btn(2, 2, hold("space"), node="joystick")).do("add 2 joystick", "click 2 down", "remove 2")
+    r = rigs(btn(2, 2, hold("space"), node="joystick")).do("add 2 joystick", "click 2 down").do("remove 2")
     assert r.held() == []
 
 
@@ -74,7 +74,7 @@ def test_tap_shift_a_while_button_holds_shift(rigs):
 
 
 def test_knob_turn_sends_its_mapped_keys(rigs):
-    r = rigs({"slot": 1, "node": "knob", "control": 0, "mode": "steps",
+    r = rigs({"slot": 1, "node": "knob", "control": 0, "mode": "steps", "reverse_hysteresis": 0,
               "clockwise": tap("volumeup"), "counterclockwise": tap("volumedown")})
     r.do("add 1 knob 0.5", "knob 1 0.6", "knob 1 0.45")
     downs = [k for kind, k in r.events if kind == "down"]

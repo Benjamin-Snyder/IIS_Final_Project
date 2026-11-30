@@ -19,6 +19,7 @@ import math
 import os
 from dataclasses import dataclass
 
+from engine import defaults
 from engine.actions import Delay, Hold, KeyDown, KeyUp, Macro, Tap, TypeText
 from engine.keys import ComboError, parse_combo
 from protocol.catalog import NODE_TYPES
@@ -32,11 +33,14 @@ PROFILES_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".
 # (negative end, positive end). Matches PROTOCOL.md: X -1.0 = left, Y -1.0 = up.
 AXIS_DIRECTIONS = {"x": ("left", "right"), "y": ("up", "down")}
 
-DEFAULT_STEP = 0.05
-DEFAULT_DEADZONE = 0.3
-DEFAULT_DEACTIVATE_AT = 0.25
-DEFAULT_ZONE_HYSTERESIS = 0.02
-MAX_DELAY_MS = 60_000
+# Defaults for every feel setting live in engine/defaults.py.
+DEFAULT_STEP = defaults.STEP
+DEFAULT_REVERSE_HYSTERESIS = defaults.REVERSE_HYSTERESIS
+DEFAULT_MAX_PENDING = defaults.MAX_PENDING
+DEFAULT_DEADZONE = defaults.DEADZONE
+DEFAULT_DEACTIVATE_AT = defaults.DEACTIVATE_AT
+DEFAULT_ZONE_HYSTERESIS = defaults.ZONE_HYSTERESIS
+MAX_DELAY_MS = defaults.MAX_DELAY_MS
 
 
 class ProfileError(Exception):
@@ -61,6 +65,8 @@ class KnobSteps:
     step: float
     clockwise: object        # action or None (clockwise = value increasing)
     counterclockwise: object
+    reverse_hysteresis: float = DEFAULT_REVERSE_HYSTERESIS  # extra movement to reverse direction
+    max_pending: int = DEFAULT_MAX_PENDING  # queued steps kept per knob (None = unlimited)
 
 
 @dataclass(frozen=True)
@@ -256,15 +262,19 @@ class _Parser:
     def knob(self, m, where, base, slot, node, control):
         mode = m.get("mode")
         if mode == "steps":
-            self.fields(m, where, base + ("mode",), ("label", "step", "clockwise", "counterclockwise"))
+            self.fields(m, where, base + ("mode",), ("label", "step", "clockwise", "counterclockwise",
+                                                     "reverse_hysteresis", "max_pending"))
             step = self.number(m, "step", where, DEFAULT_STEP, 0.0, 1.0, lo_open=True)
+            rev = self.number(m, "reverse_hysteresis", where, DEFAULT_REVERSE_HYSTERESIS, 0.0, 1.0)
+            pending = self.max_pending(m, where)
             cw = self.knob_action(m, "clockwise", where)
             ccw = self.knob_action(m, "counterclockwise", where)
             if "clockwise" not in m and "counterclockwise" not in m:
                 return self.err(where, "steps mode needs 'clockwise' and/or 'counterclockwise'")
-            if step is None or ("clockwise" in m and cw is None) or ("counterclockwise" in m and ccw is None):
+            if (step is None or rev is None or pending is False
+                    or ("clockwise" in m and cw is None) or ("counterclockwise" in m and ccw is None)):
                 return None
-            return KnobSteps(slot, node, control, step, cw, ccw)
+            return KnobSteps(slot, node, control, step, cw, ccw, rev, pending)
         if mode == "zones":
             self.fields(m, where, base + ("mode", "zones"), ("label", "hysteresis"))
             zones = m.get("zones")
@@ -273,13 +283,24 @@ class _Parser:
             actions = [self.action(z, f"{where}.zones[{i}]", allow_hold=False) for i, z in enumerate(zones)]
             # Hysteresis must leave part of every zone reachable.
             width = 1.0 / len(zones)
-            hyst = self.number(m, "hysteresis", where, DEFAULT_ZONE_HYSTERESIS, 0.0, width / 2)
+            # Unset: the default, but at most 1/4 of a zone, so many-zone profiles stay usable.
+            hyst = self.number(m, "hysteresis", where, min(DEFAULT_ZONE_HYSTERESIS, width / 4), 0.0, width / 2)
             if hyst is None or any(a is None for a in actions):
                 return None
             return KnobZones(slot, node, control, tuple(actions), hyst)
         if "mode" not in m:
             return self.err(where, "knob mappings need \"mode\": \"steps\" or \"zones\"")
         return self.err(f"{where}.mode", f"must be \"steps\" or \"zones\", got {mode!r}")
+
+    def max_pending(self, m, where):
+        """Positive integer, or null/absent for unlimited. Returns False on error."""
+        v = m.get("max_pending", DEFAULT_MAX_PENDING)
+        if v is None:
+            return None
+        if isinstance(v, bool) or type(v) is not int or v < 1:
+            self.err(f"{where}.max_pending", f"must be a positive integer or null (unlimited), got {v!r}")
+            return False
+        return v
 
     def knob_action(self, m, name, where):
         if name not in m:

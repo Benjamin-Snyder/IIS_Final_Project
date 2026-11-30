@@ -147,6 +147,29 @@ Controls per node:
         Make the engine send a PC → grid message. ping gets a pong back.
         e.g.  engine ping
 
+### Jitter (noisy hardware)
+
+    noise <amp> [seed]
+    noise off
+        Add uniform random noise of ±amp (0 to 0.2) to every knob and axis
+        reading. Each noisy reading still goes through the threshold rule
+        (only changes of 0.01 or more are sent), the way a noisy ADC would.
+        A seed makes the noise repeatable. `noise` alone shows the setting.
+        e.g.  noise 0.02 1
+
+    rest <slot> <sec>
+        Leave a knob/stick where it is for sec seconds, sampling it at
+        SWEEP_HZ. With noise on this is "hardware sitting still": readings
+        wobble around the real position. Use it to check that a knob on a
+        step or zone boundary, or a stick near the deadzone, doesn't flicker.
+        e.g.  knob 1 0.575
+              noise 0.02 1
+              rest 1 3
+
+    Real nodes are probably ±0.01-0.03. The engine's bands, and which noise
+    levels they hold, are in node-engine/README.md ("Feel settings").
+    # HARDWARE: measure the real nodes' noise and test with that amplitude.
+
 ### Remapping (only with --profile, see node-engine/README.md)
 
     panic
@@ -253,11 +276,116 @@ Included scenarios (in `sim/scenarios/`):
 - unknown_and_extra.txt  : an unknown message type, and messages with extra fields
 - error_msg.txt          : error with and without a slot, plus an invalid one
 - reconnect.txt          : the engine is desynced, then hello restores full state
+- remove_readd.txt       : node pulled while held, re-plugged with the button down
+- swap_while_held.txt    : node swapped for another type while a button is held
+- shared_key_two_nodes.txt : two nodes held at once, released in both orders
+- jitter_rest.txt        : noisy knob/stick resting on boundaries (seeded)
+- long_run.txt           : thousands of events (run with --fast)
 
 A new .txt file in `sim/scenarios/` is picked up by the tests automatically.
 
 
-## 7. Tests
+## 7. Live mode
+
+Your keyboard becomes the grid, so you can FEEL the mappings: real
+press/release for buttons, a knob you turn by holding a key, and a stick that
+moves gradually so you can feel the deadzone. macOS only.
+
+> Live mode is ONLY a testing stand-in for the real grid. The real product
+> reads the grid from the ESP32 over USB and never captures or swallows the
+> laptop's keyboard. Nothing outside the `sim/live*.py` files uses the key
+> listener, and `tests/test_live.py` checks that.
+
+### Start
+
+From `node-engine/`:
+
+    .venv/bin/python sim/live.py --profile default.json            # REAL keys
+    .venv/bin/python sim/live.py --profile default.json --dry-run  # nothing pressed
+
+Options: `--keys FILE` (key layout, default `sim/live_keys.json`), `--noise AMP
+[--seed N]` (noisy hardware).
+
+1. A banner says whether output is **REAL KEYS** or **DRY-RUN**.
+2. Press Enter to start. The layout's nodes are plugged in automatically
+   (default: slot 0 buttons4, slot 1 knob at 0.5, slot 2 joystick).
+3. The terminal switches to a live readout:
+   - every control's value, with the stick's deadzone marked
+   - the keys the engine is holding
+   - the last 10 actions, with when they fired and the delay from event to action
+4. You can click into another app (TextEdit, a game) and keep driving. The
+   readout keeps updating, and the actions land in that app.
+
+It refuses to start without **Input Monitoring** (to read your keys) and
+**Accessibility** (to swallow them and send output). Grant both to your
+terminal app (Terminal, iTerm, or Visual Studio Code) under System Settings →
+Privacy & Security, then fully quit the app (Cmd+Q) and reopen it.
+
+### Keys (default `sim/live_keys.json`)
+
+| Key | Drives |
+|---|---|
+| `1` `2` `3` `4` | buttons4 controls 0-3 in slot 0. Key down = press, key up = release. |
+| `left` / `right` | knob in slot 1. A tap moves it 0.01. Hold for 0.3 s and it turns 0.5 per second. |
+| `i` `j` `k` `l` | joystick in slot 2: up, left, down, right. The stick ramps out (center to edge in 0.5 s) and springs back to center on release. Diagonals work; opposite keys cancel. |
+| `space` | joystick click |
+| `p` | panic: release every key |
+| `q` / `esc` | exit live mode (releases everything) |
+| `ctrl+alt+l` | pause / resume key capture |
+
+- Holding a key never repeats. Autorepeat is ignored, so hold vs. tap
+  feels like real buttons.
+- Drive keys only act with **no modifier held**. cmd+q, ctrl+c, alt+tab and
+  so on keep working normally.
+- **Pause:** `ctrl+alt+l` turns capture off without exiting. Every grid input
+  is let go first (buttons up, stick centered, knob stops). While paused,
+  nothing is swallowed, nothing drives the grid, and the readout shows PAUSED.
+  Press it again to resume.
+- The rates (tap size, turn speed, stick speeds) are `LIVE_*` in
+  `sim/config.py`. They are sim settings, not engine feel settings.
+
+The layout file maps keys to any slot/control:
+
+    "buttons":   [{ "key": "1", "slot": 0, "control": 0 }, ...]
+    "knobs":     [{ "slot": 1, "control": 0, "down": "left", "up": "right" }]
+    "joysticks": [{ "slot": 2, "up": "i", "left": "j", "down": "k", "right": "l" }]
+    "panic": "p", "exit": ["q", "esc"], "pause": "ctrl+alt+l"
+
+Keys are physical US-layout positions. A key can't be used twice. The pause
+hotkey must include a modifier.
+
+### The feedback loop, and how it's prevented
+
+The engine presses real keys, and you're also typing to drive the grid. Two
+rules keep them apart (`sim/live_tap.py`):
+
+1. **Engine output is never read as grid input.** macOS records which
+   process created each key event: a physical keypress records none, and a
+   synthetic one records its PID. Live mode ignores every event that has a
+   PID. So when the engine types `w`, live mode can't mistake it for you,
+   even if `w` were a drive key.
+2. **Drive keys don't leak into the app.** A physical press of a drive key is
+   swallowed (and so is its release), so the focused app never sees it.
+   Other keys pass through untouched.
+
+Modifiers you hold are tracked from physical events only. So while the engine
+holds cmd (a button mapped to hold cmd), pressing `2` still counts as a plain
+`2`, not cmd+2.
+
+**Tradeoffs:**
+- macOS only.
+- It needs two permissions.
+- Drive keys don't work in other apps while live mode is active; that's what pause is for.
+- If the readout loop ever hung, macOS would disable the key tap after a
+  timeout. Keys would stop being swallowed, but none can get stuck.
+- The default stick keys are IJKL, so they don't overlap the example
+  profile's WASD output and the readout is easy to follow.
+
+Exit (`q`/`esc`, Ctrl+C in the terminal, or a crash) removes the key tap
+first, then releases every held key.
+
+
+## 8. Tests
 
 One-time setup, from `node-engine/`:
 
@@ -276,9 +404,13 @@ What's covered:
   final state matches the simulator's
 - tests/test_simulator.py : impossible actions are refused and send nothing,
   the threshold rules hold, and the engine handles `removed` and odd input
+- tests/test_jitter.py    : noise + rest: nothing flickers inside the bands
+- tests/test_live.py      : live mode's controller and feedback-loop filter
+
+The engine's own tests are listed in node-engine/README.md.
 
 
-## 8. File layout
+## 9. File layout
 
     node-engine/
       protocol/catalog.py     node types, controls, kinds, ranges
@@ -299,10 +431,16 @@ What's covered:
       sim/interactive.py      the interactive prompt
       sim/run_scenario.py     the scenario runner
       sim/scenarios/          scenario files
+      sim/live.py             live mode: your keyboard is the grid (macOS)
+      sim/live_tap.py         live mode's key tap + feedback-loop filter
+      sim/live_control.py     live mode: keys -> sim input
+      sim/live_keys.py/.json  live mode's key layout
+      sim/live_view.py        live mode's readout
+      sim/stress.py           stress / performance report
       tests/                  pytest tests
 
 
-## 9. When real hardware arrives
+## 10. When real hardware arrives
 
 Search the code for `HARDWARE:` comments. The main job is adding a SerialSource
 in `engine/source.py`, with the same read_line / send_line methods. The engine

@@ -5,6 +5,7 @@ Every line is validated before sending, except send_raw.
 """
 
 import json
+import random
 
 from engine.log import SIM
 from protocol.catalog import KIND_ENDPOINTS, KIND_RANGES, NODE_TYPES, default_value, is_valid_value
@@ -24,9 +25,11 @@ class SimError(Exception):
 class SimNode:
     def __init__(self, node_type, values):
         self.type = node_type
-        # `sent` = what the engine was told; `physical` = real position.
+        # `sent` = what the engine was told; `physical` = last reading
+        # (position + noise); `target` = where the knob/stick really is.
         self.sent = list(values)
         self.physical = list(values)
+        self.target = list(values)
 
 
 class GridSimulator:
@@ -37,6 +40,10 @@ class GridSimulator:
         self.slots = {}              # slot -> SimNode
         # Called between sweep/spam steps; Session sets it to pump and sleep.
         self.tick = lambda delay: None
+        # JITTER: ± amplitude of uniform random noise added to every knob/axis
+        # reading, before the normal threshold rule (see set_noise).
+        self.noise = 0.0
+        self.rng = random.Random()
 
     # sending
 
@@ -191,13 +198,55 @@ class GridSimulator:
         # "+ 0.0" turns -0.0 into 0.0.
         return round(float(value), config.DECIMALS) + 0.0
 
+    # jitter
+
+    def set_noise(self, amount, seed=None):
+        """Make readings noisy like real hardware: every knob/axis sample gets
+        uniform random noise in [-amount, +amount], clamped to the legal range,
+        and then goes through the normal threshold rule (Rule 1), exactly as a
+        noisy ADC would. A seed makes the noise repeatable (tests)."""
+        if not 0 <= amount <= config.NOISE_MAX:
+            raise SimError(f"noise must be 0 to {config.NOISE_MAX}, got {amount!r}")
+        self.noise = amount
+        self.rng = random.Random(seed)
+
+    def _noisy(self, kind, value):
+        if not self.noise:
+            return value
+        lo, hi = KIND_RANGES[kind]
+        return min(hi, max(lo, value + self.rng.uniform(-self.noise, self.noise)))
+
+    def rest(self, slot, seconds):
+        """Leave a knob/stick where it is for `seconds`, sampling it at SWEEP_HZ.
+        With noise on, this is "hardware sitting still": readings wobble around
+        the real position. Returns how many messages were sent."""
+        node = self._node_at(slot)
+        if seconds < 0:
+            raise SimError("rest time can't be negative")
+        controls = [c for c, ctl in enumerate(node.type.controls) if ctl.kind != "button"]
+        if not controls:
+            raise SimError(f"{node.type.name} has no knob or axis to rest")
+        samples = max(1, round(seconds * config.SWEEP_HZ))
+        sent = 0
+        for i in range(samples):
+            for c in controls:
+                sent += self.move(slot, c, node.target[c])
+            if i < samples - 1:
+                self.tick(1 / config.SWEEP_HZ)
+        self.log.write(SIM, f"rest done: {samples} samples, {sent} messages sent")
+        return sent
+
     def move(self, slot, control, value):
-        """Move a knob/axis to `value`. Returns True if a message was sent."""
+        """Move a knob/axis to `value`. Returns True if a message was sent.
+
+        `value` is the true position; with noise on, the reading sent is
+        that plus noise."""
         node, kind = self._control(slot, control)
         if kind == "button":
             raise SimError(f"{node.type.name} control {control} is a button; use press/release")
         self.check_value(kind, value)
-        value = self._normalize(kind, value)
+        node.target[control] = self._normalize(kind, value)
+        value = self._normalize(kind, self._noisy(kind, value))
         node.physical[control] = value
         last = node.sent[control]
         if not self._should_send(kind, value, last):

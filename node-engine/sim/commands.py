@@ -38,6 +38,10 @@ HELP = {
     "raw":     ("raw <text...>", "send text exactly as typed. NO validation, sim state unchanged",
                 'raw {"t":"inp'),
     "engine":  ("engine ping | engine get_state", "make the engine send a pc → grid message", "engine ping"),
+    "noise":   ("noise <amp> [seed] | noise off",
+                "add ±amp random noise to every knob/axis reading (like real hardware)", "noise 0.02 1"),
+    "rest":    ("rest <slot> <sec>", "hold a knob/stick still for sec, sampling it (noise shows here)",
+                "rest 1 2"),
     "panic":   ("panic", "release every held key and cancel queued actions (needs --profile)", "panic"),
     "wait":    ("wait <sec>", "pause (used in scenarios for timing)", "wait 0.5"),
     "log":     ("log on|off", "show/hide the live line log", "log off"),
@@ -164,6 +168,19 @@ def run_command(session, line):
         if held is not None:
             text += f"\nkeys held: {', '.join(held) or 'none'}"
         return text
+    elif name == "noise":
+        if args == ["off"]:
+            sim.set_noise(0.0)
+        elif len(args) in (1, 2):
+            seed = _int(args[1], "seed") if len(args) == 2 else None
+            sim.set_noise(_float(args[0], "amp"), seed)
+        elif not args:
+            return f"noise: ±{sim.noise}" if sim.noise else "noise: off"
+        else:
+            raise CommandError(f"usage: {HELP['noise'][0]}")
+    elif name == "rest":
+        _nargs(args, 2, name)
+        sim.rest(_int(args[0], "slot"), _float(args[1], "sec"))
     elif name == "panic":
         _nargs(args, 0, name)
         # HARDWARE: this calls the engine directly because the sim and engine

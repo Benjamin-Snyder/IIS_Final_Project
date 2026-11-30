@@ -20,12 +20,12 @@
       ] } },
 
     { "slot": 1, "node": "knob", "control": 0,
-      "mode": "steps", "step": 0.05,
+      "mode": "steps",
       "clockwise":        { "type": "tap", "keys": "volumeup" },
       "counterclockwise": { "type": "tap", "keys": "volumedown" } },
 
     { "slot": 0, "node": "knob", "control": 0,
-      "mode": "zones", "hysteresis": 0.02,
+      "mode": "zones",
       "zones": [
         { "type": "tap", "keys": "cmd+1" },
         { "type": "tap", "keys": "cmd+2" },
@@ -36,12 +36,10 @@
       ] },
 
     { "slot": 2, "node": "joystick", "control": 0,
-      "deadzone": 0.3, "deactivate_at": 0.25,
       "left":  { "type": "hold", "keys": "a" },
       "right": { "type": "hold", "keys": "d" } },
 
     { "slot": 2, "node": "joystick", "control": 1,
-      "deadzone": 0.3, "deactivate_at": 0.25,
       "up":   { "type": "hold", "keys": "w" },
       "down": { "type": "hold", "keys": "s" } },
 

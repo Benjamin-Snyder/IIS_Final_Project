@@ -1,0 +1,14 @@
+# Remove a node while a button is held, then plug it straight back in with
+# that button still down. The held key must NOT come back (only a fresh
+# press counts), and nothing may stay stuck.
+
+add 0 buttons4
+press 0 1
+wait 0.1
+remove 0
+add 0 buttons4 0 1 0 0
+status
+release 0 1
+press 0 1
+release 0 1
+status

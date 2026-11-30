@@ -44,6 +44,16 @@ the terminal after changing either setting.
 send.** The engine checks at startup and prints a WARNING if Accessibility
 isn't granted.
 
+**Live mode** (`sim/live.py`) needs **both** Accessibility and Input
+Monitoring, and refuses to start without them. To grant them:
+
+1. Open **System Settings → Privacy & Security → Input Monitoring**.
+2. Turn on the app you run it from: Terminal, iTerm, or Visual Studio Code.
+   If it isn't listed, click **+** and add it from Applications.
+3. Do the same under **System Settings → Privacy & Security → Accessibility**.
+4. Fully quit that app with **Cmd+Q** and reopen it. Permissions only take
+   effect after a restart.
+
 
 ## Running
 
@@ -57,6 +67,13 @@ Run from `node-engine/`. Add `--profile` to either sim entry point:
 
     # play a scenario file
     .venv/bin/python sim/run_scenario.py sim/scenarios/demo.txt --profile default.json --dry-run
+
+    # live mode: YOUR KEYBOARD is the grid, so you can feel the mappings (macOS)
+    .venv/bin/python sim/live.py --profile default.json            # real key output
+    .venv/bin/python sim/live.py --profile default.json --dry-run  # nothing pressed
+
+Live mode's keys, its pause hotkey, and how it avoids a feedback loop are
+described in [sim/README.md](sim/README.md#live-mode).
 
 - `--profile FILE`: a bare filename such as `default.json` is read from the
   repo's [`profiles/`](../profiles/) folder. Anything with a directory in it
@@ -108,12 +125,12 @@ below is only an example.
       ] } },
 
     { "slot": 1, "node": "knob", "control": 0,
-      "mode": "steps", "step": 0.05,
+      "mode": "steps",
       "clockwise":        { "type": "tap", "keys": "volumeup" },
       "counterclockwise": { "type": "tap", "keys": "volumedown" } },
 
     { "slot": 0, "node": "knob", "control": 0,
-      "mode": "zones", "hysteresis": 0.02,
+      "mode": "zones",
       "zones": [
         { "type": "tap", "keys": "cmd+1" },
         { "type": "tap", "keys": "cmd+2" },
@@ -124,12 +141,10 @@ below is only an example.
       ] },
 
     { "slot": 2, "node": "joystick", "control": 0,
-      "deadzone": 0.3, "deactivate_at": 0.25,
       "left":  { "type": "hold", "keys": "a" },
       "right": { "type": "hold", "keys": "d" } },
 
     { "slot": 2, "node": "joystick", "control": 1,
-      "deadzone": 0.3, "deactivate_at": 0.25,
       "up":   { "type": "hold", "keys": "w" },
       "down": { "type": "hold", "keys": "s" } },
 
@@ -139,7 +154,8 @@ below is only an example.
 }
 ```
 
-(This is [`profiles/default.json`](../profiles/default.json).)
+(This is [`profiles/default.json`](../profiles/default.json). It sets no feel
+settings, so it uses the tuned defaults; see "Feel settings" below.)
 
 ### Top level
 
@@ -183,6 +199,8 @@ is held.
 | `step` | `0.05` | how much movement fires one action |
 | `clockwise` | | action for each step up (value increasing) |
 | `counterclockwise` | | action for each step down |
+| `reverse_hysteresis` | `0.015` | extra movement needed before the first step in the opposite direction |
+| `max_pending` | unlimited | most steps allowed to wait in the queue for this knob (`null` = unlimited) |
 
 - At least one of `clockwise` and `counterclockwise` is required.
 - A fast turn fires several steps from one message.
@@ -195,7 +213,7 @@ is held.
 | Field | Default | Meaning |
 |---|---|---|
 | `zones` | | list of N actions; 0.0–1.0 is split into N equal zones, lowest first |
-| `hysteresis` | `0.02` | how far past a zone's edge the knob must go to leave it |
+| `hysteresis` | `0.035` (at most ¼ of a zone) | how far past a zone's edge the knob must go to leave it |
 
 - Entering a zone fires that zone's action once.
 - If a fast turn skips over zones, only the zone it lands in fires.
@@ -212,7 +230,7 @@ left and Y −1.0 is up.
 | `left` / `right` | | X axis direction actions (at least one) |
 | `up` / `down` | | Y axis direction actions (at least one) |
 | `deadzone` | `0.3` | a direction activates when \|value\| goes past this |
-| `deactivate_at` | `0.25` | it deactivates when \|value\| drops below this (must be < `deadzone`) |
+| `deactivate_at` | `0.2` | it deactivates when \|value\| drops below this (must be < `deadzone`) |
 
 - X and Y are separate mappings, so diagonals (e.g. up + left) work.
 - With `hold`, the keys stay down while the direction is active.
@@ -253,8 +271,54 @@ A macro must release every key it puts `down`, or the profile is refused.
 - **Reconnect / resync:** values from `added` and `state` never fire actions.
   The engine only releases holds that the new snapshot says are no longer
   held. Anything else waits for the next real input.
+- **Node removed mid-macro:** a macro that node started is cancelled, and any
+  key it put `down` but hadn't released yet is released. The same happens
+  when a node is replaced, or is missing after a resync.
+- **After a panic,** a button or stick that is still held stays released until
+  you let go and press or push again.
 - **Always released:** every held key is released on exit, Ctrl+C, SIGTERM,
   SIGHUP, an uncaught crash, or the `panic` command.
+
+
+## Feel settings (tuning)
+
+> **Provisional.** These defaults were picked in the simulator. Real hardware
+> is noisier than the sim, so expect to re-tune them once the real grid exists.
+
+Every default lives in one place, [engine/defaults.py](engine/defaults.py),
+and every setting can be overridden per mapping in a profile.
+
+**How they were tuned:** each band was set to hold ±0.03 noise, the top of
+what real knobs and sticks are expected to produce, with a small margin and no
+more. That keeps the controls feeling direct. `tests/test_jitter.py` proves
+each default at ±0.03 across many resting positions and seeds.
+
+| Setting | Used by | Default | What it does | Too high feels like | Too low feels like |
+|---|---|---|---|---|---|
+| `step` | knob `steps` | `0.05` | how far the knob turns per fired action (20 per full turn) | sluggish: lots of turning for one volume notch | twitchy: a nudge fires many actions; noise can fire steps |
+| `reverse_hysteresis` | knob `steps` | `0.015` | extra turn needed before the first step back the other way | changing direction feels like a dead spot | a knob resting between two steps can tick up/down from noise |
+| `max_pending` | knob `steps` | unlimited | most steps waiting in the queue; older ones are dropped | (unlimited) slow steps keep firing after you stop turning | turns feel "lossy": fast turns drop steps |
+
+`max_pending` stays unlimited by default because a cap also drops the burst of
+steps from one fast flick, losing volume notches. Set it only on a knob whose
+step is a slow action, such as a macro with a delay; `"max_pending": 3` is a
+good start.
+| `hysteresis` | knob `zones` | `0.035` | how far past a zone edge you must go to change zone | zones feel sticky: you overshoot the edge to switch | resting on an edge flickers between two zones |
+| `deadzone` | joystick axis | `0.3` | how far you push before a direction turns on | you must push far before anything happens | slight touches (or a resting stick) trigger movement |
+| `deactivate_at` | joystick axis | `0.2` | where it turns off again (must be below `deadzone`) | close to `deadzone`: a stick held near the edge flickers on/off | far below: the direction stays on until the stick is almost centered |
+
+**Noise rule of thumb** (measured with the sim's `noise` command, see
+[sim/README.md](sim/README.md)): a mode stays still as long as the noise's
+peak-to-peak range (2 × amplitude) is smaller than its band.
+
+| Mode | Band | Default band | Holds noise up to |
+|---|---|---|---|
+| knob steps | `step + reverse_hysteresis` | 0.065 | ±0.0325 |
+| knob zones | `2 × hysteresis` | 0.07 | ±0.035 |
+| joystick | `deadzone − deactivate_at` | 0.1 | ±0.05 (extra margin: a flickering movement key feels worst) |
+
+If the real nodes turn out noisier, widen the band for that mode in
+`engine/defaults.py`. If they're quieter, you can narrow it for a snappier feel.
 
 
 ## Key names
@@ -301,7 +365,8 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `engine/mapper.py` | the pure mapper: (event, profile, state) → actions + new state |
 | `engine/executor.py` | Executor interface, FakeExecutor, KeyTracker (shared-key counting) |
 | `engine/keyboard.py` | KeyboardExecutor (pynput), macOS permission check |
-| `engine/runner.py` | ActionRunner: worker-thread queue, panic, close |
+| `engine/defaults.py` | every feel setting's default, in one place |
+| `engine/runner.py` | ActionRunner: one worker, per-control lanes, max_pending, panic, close |
 | `engine/safety.py` | atexit + signal hooks that release every key |
 | `engine/engine.py` | Engine: the stub plus mapping and output |
 
@@ -312,8 +377,12 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
   asserts, and the same decisions drive real output, `--dry-run`, and the tests.
 - **Actions run on a queue.** A macro with delays, or a burst of knob steps,
   must not stop the engine from reading the next event (such as the release of
-  a held button). One worker thread runs actions strictly in order, so
-  key-down/key-up order is preserved.
+  a held button). One worker thread runs them.
+- **The queue has one lane per control.** Inside a lane, actions run strictly
+  in order. A macro waiting in a delay only holds up its own control, so a
+  joystick release doesn't wait for another button's macro. Measured: the
+  release goes out in about 1 ms instead of about 230 ms. Across lanes, actions
+  still run oldest-first, so key-down/key-up order is preserved.
 - **Holder counting happens in the executor layer.** It must follow the order
   keys are actually pressed, which includes taps and macros running on the
   worker thread.
@@ -329,5 +398,21 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `tests/test_mapper.py` | the pure mapper: buttons, knob steps/zones, joystick, resync, unmapped, wrong node |
 | `tests/test_runner.py` | queue order, macro delays (fake clock), shared keys, panic, release-all |
 | `tests/test_engine.py` | end to end through the sim with FakeExecutor, every scenario with the example profile, SIGTERM |
+| `tests/test_jitter.py` | noisy resting knobs/sticks don't flicker; the noise is seeded |
+| `tests/test_edge_cases.py` | Ctrl+C / quit mid-action (real subprocess), panic mid-motion, node removed mid-macro, shared keys across nodes, garbage mid-sweep, long-run memory, lanes, max_pending |
+| `tests/test_live.py` | live mode's controller and its feedback-loop filter (no real keyboard used) |
 
 The tests listed above sit alongside the existing simulator and validator tests.
+
+### Stress report
+
+    .venv/bin/python sim/stress.py [--key-cost-ms 0.5]
+
+Reports, with FakeExecutor:
+- grid lines handled per second
+- queue depth
+- delay from an event to its action starting
+- how long keys keep firing after input stops
+
+`--key-cost-ms` makes each fake key event take that long, standing in for
+pynput's real cost.

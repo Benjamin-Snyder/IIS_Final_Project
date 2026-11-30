@@ -18,20 +18,22 @@ from sim.simulator import GridSimulator
 class Session:
     def __init__(self, realtime=True, echo=True, slot_count=config.GRID_SLOTS,
                  profile=None, dry_run=False, executor=None, runner_sleep=None,
-                 install_safety=False):
+                 install_safety=False, history_limit=None):
         """With no `profile`, the plain EngineStub is used (no remapping, exactly
         as before). With one, the real Engine maps input to actions; `dry_run`
         only logs them, `executor` overrides the output (tests pass FakeExecutor).
         `install_safety` adds the atexit/signal release-all hooks (the CLI
-        scripts turn it on; tests leave it off)."""
+        scripts turn it on; tests leave it off). `history_limit` bounds the
+        log and the dry-run event record for long sessions (None = keep all)."""
         self.realtime = realtime
-        self.log = Log(echo=echo)
+        self.log = Log(echo=echo, max_records=history_limit)
         engine_end, grid_end = make_simulated_link(self.log)
         # Engine starts first, then the grid boots and says hello.
         if profile is None:
             self.engine = EngineStub(engine_end, self.log)
         else:
-            runner = make_runner(dry_run, self.log, executor=executor, sleep=runner_sleep)
+            runner = make_runner(dry_run, self.log, executor=executor, sleep=runner_sleep,
+                                 history_limit=history_limit)
             self.engine = Engine(engine_end, self.log, profile, runner, dry_run=dry_run)
             if install_safety:
                 safety.install(runner)
