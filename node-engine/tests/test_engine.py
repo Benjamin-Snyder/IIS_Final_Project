@@ -109,7 +109,7 @@ def test_resync_does_not_fire_and_releases_stale_holds(rigs):
     r.session.sim.slots[1].sent[0] = 0.9              # knob moved while disconnected
     r.do("hello")
     assert len(r.events) == before + 1                # only the raw release; nothing fired
-    assert r.session.engine.map_state.knob_baseline[(1, 0)] == 0.9
+    assert r.session.engine.map_state.step_baseline[(1, 0)] == 0.9
 
 
 def test_resync_releases_hold_that_state_says_is_up(rigs):
@@ -121,7 +121,7 @@ def test_resync_releases_hold_that_state_says_is_up(rigs):
 
 def test_unmapped_input_is_logged(rigs):
     r = rigs(btn(0, 0, tap("x"))).do("add 0 buttons4", "press 0 2")
-    assert any(line.endswith("b2 pressed (unmapped)") for line in r.engine_lines())
+    assert any(line.endswith("cross pressed (unmapped)") for line in r.engine_lines())
     assert r.events == []
 
 
@@ -173,7 +173,9 @@ def test_failed_scenario_releases_keys(tmp_path):
 def test_dry_run_logs_actions_and_presses_nothing():
     s = Session(realtime=False, echo=False, profile=load_profile("default.json"), dry_run=True)
     try:
-        for c in ("add 0 buttons4", "press 0 0", "add 1 knob 0.5", "knob 1 0.65"):
+        # The example's alternate ultrasonic in slot 2 is in steps mode (5 cm):
+        # 400 (no hand) -> 30 sets the baseline, 30 -> 45 is 3 steps farther.
+        for c in ("add 0 buttons4", "press 0 0", "add 2 ultrasonic", "dist 2 30", "dist 2 45"):
             run_command(s, c)
         s.drain(5)
         assert s.log.lines(DRY_RUN) == ["tap cmd+shift+4", "tap volumeup ×3"]

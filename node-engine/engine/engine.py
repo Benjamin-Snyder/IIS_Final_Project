@@ -19,7 +19,7 @@ key that macro still had down is released.
 from engine.log import ACTION, DRY_RUN, ENGINE
 from engine.actions import Press, Release
 from engine.mapper import UNMAPPED, WRONG_NODE, map_event
-from engine.profile import KnobSteps
+from engine.profile import StepsMapping
 from engine.state import EngineState, holder_name
 from engine.stub import EngineStub
 
@@ -49,7 +49,7 @@ class Engine(EngineStub):
         if node is not None:
             self._pending_lane = holder_name(msg["slot"], node, msg["control"])
             mapping = self.profile.lookup(msg["slot"], node, msg["control"])
-            if isinstance(mapping, KnobSteps):
+            if isinstance(mapping, StepsMapping):
                 self._pending_cap = mapping.max_pending
         if result.status == UNMAPPED:
             return " (unmapped)"

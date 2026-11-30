@@ -3,7 +3,7 @@
 import json
 
 from engine.log import ENGINE
-from protocol.catalog import NODE_TYPES
+from protocol.catalog import BINARY_KINDS, BINARY_WORDS, KIND_UNITS, NO_DETECTION, NODE_TYPES
 from protocol.validator import GRID_TO_PC, IGNORABLE, INVALID, validate
 
 
@@ -85,7 +85,7 @@ class EngineStub:
             return
         # Rule 5: no release is sent first, so drop held buttons here.
         held = self._held(entry)
-        extra = f" (dropping held buttons: {', '.join(held)})" if held else ""
+        extra = f" (dropping held buttons/switches: {', '.join(held)})" if held else ""
         self._say(f"slot {slot}: {entry['node']} detached{extra}")
 
     def _on_input(self, msg):
@@ -103,11 +103,8 @@ class EngineStub:
             self._say(f"warning: {node.name} control {ctl} is {control.kind}, got {kind}; ignored")
             return
         entry["values"][ctl] = value
-        if kind == "button":
-            what = "pressed" if value else "released"
-        else:
-            what = f"= {value}"
         label = f" {control.label}" if node.count > 1 else ""
+        what = self._describe_value(kind, value)
         self._say(f"slot {slot} {node.name}{label} {what}{self._input_note(msg)}")
 
     def _input_note(self, msg):
@@ -131,10 +128,20 @@ class EngineStub:
         return True
 
     @staticmethod
+    def _describe_value(kind, value):
+        """'pressed', 'on', '= 23.5 cm', '= 400.0 cm (no hand)', '= 0.42'."""
+        if kind in BINARY_WORDS:
+            return BINARY_WORDS[kind][value]
+        unit = f" {KIND_UNITS[kind]}" if kind in KIND_UNITS else ""
+        nothing = " (no hand)" if kind in NO_DETECTION and value >= NO_DETECTION[kind] else ""
+        return f"= {value}{unit}{nothing}"
+
+    @staticmethod
     def _held(entry):
+        """Buttons held down and switches that are on (Rule 5: no release comes)."""
         node = NODE_TYPES[entry["node"]]
         return [c.label for c, v in zip(node.controls, entry["values"])
-                if c.kind == "button" and v == 1]
+                if c.kind in BINARY_KINDS and v == 1]
 
     def snapshot(self):
         """{slot: (node, values tuple)} for comparing with the simulator."""

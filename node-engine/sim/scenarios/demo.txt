@@ -1,29 +1,36 @@
-# Demo: normal use of all three node types.
+# Demo: normal use of all four real node types, in the default layout
+# (slot 0 buttons4, slot 1 joystick, slot 2 switch, slot 3 ultrasonic).
 
-# One of each node; the knob starts at 0.42.
 add 0 buttons4
-add 1 knob 0.42
-add 2 joystick
+add 1 joystick
+add 2 switch
+add 3 ultrasonic
 wait 0.3
 status
 
-# Tap one button, hold another.
+# Tap triangle, hold circle.
 press 0 0
 wait 0.1
 release 0 0
-press 0 3
-wait 0.2
-
-# Sweep the knob up, then nudge it under the threshold (not sent).
-knob sweep 1 0.42 1 1
-knob 1 0.995
+press 0 1
 wait 0.2
 
 # Push the stick, click, spring back to center.
-joy sweep 2 0 0 0.7 -0.5 0.5
-click 2
-joy sweep 2 0.7 -0.5 0 0 0.2
+joy sweep 1 0 0 0.7 -0.5 0.5
+click 1
+joy sweep 1 0.7 -0.5 0 0 0.2
 
-release 0 3
+# Flip the switch on, then off again.
+switch 2 on
+wait 0.2
+switch 2 off
+
+# A hand comes in at 60 cm, moves in to 5 cm, then leaves (400 = no hand).
+dist 3 60
+dist sweep 3 60 5 1
+wait 0.2
+dist 3 400
+
+release 0 1
 engine ping
 status

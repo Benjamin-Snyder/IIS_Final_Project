@@ -106,6 +106,7 @@ below is only an example.
 {
   "version": 1,
   "name": "Default",
+  "_comment": "Maps the four real nodes in the default layout: slot 0 buttons4, slot 1 joystick, slot 2 switch, slot 3 ultrasonic. The LAST TWO mappings are alternates: they only apply if you plug a different node into that slot (a switch into slot 3, an ultrasonic into slot 2). They exist to demonstrate the second switch mode (hold while on) and the second ultrasonic mode (steps), and the GUI's 'saved mapping for another node type' note. Delete them if you don't need them.",
   "mappings": [
     { "slot": 0, "node": "buttons4", "control": 0,
       "action": { "type": "tap", "keys": "cmd+shift+4" } },
@@ -124,38 +125,47 @@ below is only an example.
         { "tap": "enter" }
       ] } },
 
-    { "slot": 1, "node": "knob", "control": 0,
-      "mode": "steps",
-      "clockwise":        { "type": "tap", "keys": "volumeup" },
-      "counterclockwise": { "type": "tap", "keys": "volumedown" } },
-
-    { "slot": 0, "node": "knob", "control": 0,
-      "mode": "zones",
-      "zones": [
-        { "type": "tap", "keys": "cmd+1" },
-        { "type": "tap", "keys": "cmd+2" },
-        { "type": "macro", "steps": [
-          { "down": "cmd" }, { "tap": "tab" }, { "delay_ms": 150 },
-          { "tap": "tab" }, { "up": "cmd" }
-        ] }
-      ] },
-
-    { "slot": 2, "node": "joystick", "control": 0,
+    { "slot": 1, "node": "joystick", "control": 0,
       "left":  { "type": "hold", "keys": "a" },
       "right": { "type": "hold", "keys": "d" } },
 
-    { "slot": 2, "node": "joystick", "control": 1,
+    { "slot": 1, "node": "joystick", "control": 1,
       "up":   { "type": "hold", "keys": "w" },
       "down": { "type": "hold", "keys": "s" } },
 
-    { "slot": 2, "node": "joystick", "control": 2,
-      "action": { "type": "tap", "keys": "space" } }
+    { "slot": 1, "node": "joystick", "control": 2,
+      "action": { "type": "tap", "keys": "space" } },
+
+    { "slot": 2, "node": "switch", "control": 0,
+      "on":  { "type": "tap", "keys": "mute" },
+      "off": { "type": "tap", "keys": "mute" } },
+
+    { "slot": 3, "node": "ultrasonic", "control": 0,
+      "mode": "zones",
+      "boundaries": [10, 30],
+      "zones": [
+        { "type": "hold", "keys": "space" },
+        { "type": "tap", "keys": "playpause" },
+        null
+      ] },
+
+    { "_comment": "Alternate: only used if a switch is plugged into slot 3. Holds shift while the switch is on.",
+      "slot": 3, "node": "switch", "control": 0,
+      "on": { "type": "hold", "keys": "shift" } },
+
+    { "_comment": "Alternate: only used if an ultrasonic is plugged into slot 2. Moving your hand away turns the volume up, moving it closer turns it down.",
+      "slot": 2, "node": "ultrasonic", "control": 0,
+      "mode": "steps",
+      "closer":  { "type": "tap", "keys": "volumedown" },
+      "farther": { "type": "tap", "keys": "volumeup" } }
   ]
 }
 ```
 
 (This is [`profiles/default.json`](../profiles/default.json). It sets no feel
-settings, so it uses the tuned defaults; see "Feel settings" below.)
+settings, so it uses the tuned defaults; see "Feel settings" below. Its last
+two mappings are alternates for a different node in slots 2 and 3, as its
+`_comment` explains.)
 
 ### Top level
 
@@ -164,6 +174,7 @@ settings, so it uses the tuned defaults; see "Feel settings" below.)
 | `version` | yes | must be `1` |
 | `name` | no | display name |
 | `mappings` | yes | list of mappings |
+| `_comment` | no | free text, ignored (allowed on any object, including each mapping) |
 
 Unknown fields are errors, so a typo like `"clockwse"` is caught at load time.
 
@@ -174,13 +185,22 @@ optional `label` for a GUI to show.
 
 A mapping only fires when that exact node type is in that slot. The key is
 `(slot, node, control)`, so one profile can say "if slot 0 holds a buttons4,
-do this; if it holds a knob, do that". Whatever is plugged in picks its
+do this; if it holds a joystick, do that". Whatever is plugged in picks its
 mapping. If a slot has mappings only for other node types, the engine logs a
 warning and ignores that node's input.
 
-The fields a mapping needs depend on the control's **kind**:
+The fields a mapping needs depend on the control's **kind**, never on the
+node's name. The table of kinds lives in [engine/kinds.py](engine/kinds.py).
 
-**Button controls** (buttons4 0–3, joystick 2 = click)
+| Kind | Controls | Mapped with |
+|---|---|---|
+| `button` | buttons4 0–3 (△ ○ ✕ □), joystick 2 (click) | `action` |
+| `switch` | switch 0 | `on` / `off`, or `on` = hold |
+| `axis` | joystick 0 (X), 1 (Y) | one action per direction |
+| `distance` | ultrasonic 0 (cm) | `mode`: `steps` or `zones` |
+| `knob` | knob 0 (no current hardware) | `mode`: `steps` or `zones` |
+
+**Button controls**
 
 | Field | Meaning |
 |---|---|
@@ -190,7 +210,80 @@ The fields a mapping needs depend on the control's **kind**:
 button doesn't repeat. `hold` keeps the keys down for as long as the button
 is held.
 
-**Knob controls**: `mode` is required.
+**Switch controls.** A switch stays on until it's turned off.
+
+| Field | Meaning |
+|---|---|
+| `on` | action fired when the switch turns on (tap, type or macro), **or** a `hold`: the keys stay down while the switch is on |
+| `off` | action fired when it turns off (tap, type or macro). Must be empty when `on` is a hold, because turning off is what releases the keys. |
+
+- Either may be empty (left out, or `null`), but not both.
+- A switch that is already on when it's plugged in, or after a reconnect,
+  fires nothing and presses nothing until it changes: a hold switch only
+  presses its keys after it goes off and on again. The same is true after a
+  panic.
+
+**Axis controls** (joystick 0 = X, 1 = Y). Per PROTOCOL.md, X −1.0 is
+left and Y −1.0 is up.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `left` / `right` | | X axis direction actions (at least one) |
+| `up` / `down` | | Y axis direction actions (at least one) |
+| `deadzone` | `0.3` | a direction activates when \|value\| goes past this |
+| `deactivate_at` | `0.2` | it deactivates when \|value\| drops below this (must be < `deadzone`) |
+
+- X and Y are separate mappings, so diagonals (e.g. up + left) work.
+- With `hold`, the keys stay down while the direction is active.
+- With `tap`, `type` or `macro`, the action fires once each time the direction
+  activates.
+
+**Distance controls** (ultrasonic, in cm, 2.0–400.0). `mode` is required.
+400.0 means nothing is in front of the sensor ("no hand").
+
+`"mode": "zones"`: you choose where the zones split.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `boundaries` | | N distances in cm, increasing, strictly between 2 and 400. They split the range into N+1 zones, nearest first. |
+| `zones` | | N+1 actions, one per zone, nearest first. `null` = that zone does nothing. |
+| `hysteresis` | `1.0` cm (at most ¼ of the narrowest zone) | how far past a boundary the hand must go to change zone |
+
+```json
+{ "slot": 3, "node": "ultrasonic", "control": 0, "mode": "zones",
+  "boundaries": [10, 30],
+  "zones": [ {"type": "hold", "keys": "space"}, {"type": "tap", "keys": "playpause"}, null ] }
+```
+
+This reads: under 10 cm, hold space; 10–30 cm, tap play/pause; over 30 cm
+(including no hand), nothing.
+
+- Entering a zone fires that zone's action once. If the hand skips over a
+  zone, only the zone it lands in fires.
+- A `hold` zone keeps its keys down while the hand is in that zone, and
+  releases them when it leaves (including when the hand is pulled away, the
+  node is removed, or the grid disconnects).
+- 400.0 (no hand) belongs to the farthest zone, like any other value.
+- A value exactly on a boundary belongs to the zone above it.
+
+`"mode": "steps"`: every few cm of hand movement fires an action.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `step` | `5.0` cm | how much movement fires one action |
+| `closer` | | action for each step closer (value decreasing) |
+| `farther` | | action for each step farther (value increasing) |
+| `reverse_hysteresis` | `1.0` cm | extra movement needed before the first step in the opposite direction |
+| `max_pending` | unlimited | most steps allowed to wait in the queue (`null` = unlimited) |
+
+- **No hand:** a reading of 400.0 fires no steps. The next real reading
+  becomes the new starting point, so pulling your hand away from 10 cm
+  doesn't fire about 78 "farther" steps.
+- Otherwise it works like knob steps (below).
+
+Distance steps can't use `hold`, since a step has no release.
+
+**Knob controls** (no current hardware; kept for testing). `mode` is required.
 
 `"mode": "steps"`
 
@@ -212,7 +305,7 @@ is held.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `zones` | | list of N actions; 0.0–1.0 is split into N equal zones, lowest first |
+| `zones` | | list of N actions (`null` = nothing); 0.0–1.0 is split into N equal zones, lowest first |
 | `hysteresis` | `0.035` (at most ¼ of a zone) | how far past a zone's edge the knob must go to leave it |
 
 - Entering a zone fires that zone's action once.
@@ -221,21 +314,6 @@ is held.
 
 Knob actions can be `tap`, `type` or `macro`. `hold` isn't allowed, because a
 step or zone has no "release".
-
-**Axis controls** (joystick 0 = X, 1 = Y). Per PROTOCOL.md, X −1.0 is
-left and Y −1.0 is up.
-
-| Field | Default | Meaning |
-|---|---|---|
-| `left` / `right` | | X axis direction actions (at least one) |
-| `up` / `down` | | Y axis direction actions (at least one) |
-| `deadzone` | `0.3` | a direction activates when \|value\| goes past this |
-| `deactivate_at` | `0.2` | it deactivates when \|value\| drops below this (must be < `deadzone`) |
-
-- X and Y are separate mappings, so diagonals (e.g. up + left) work.
-- With `hold`, the keys stay down while the direction is active.
-- With `tap`, `type` or `macro`, the action fires once each time the direction
-  activates.
 
 ### Actions
 
@@ -267,15 +345,16 @@ A macro must release every key it puts `down`, or the profile is refused.
   tap of `shift+a` can happen while a button holds shift. In both cases
   shift stays down until its last holder releases it.
 - **Node removed while holding:** its keys are released. The grid sends no
-  release first (PROTOCOL.md Rule 5), so the engine does it.
+  release or "off" first (PROTOCOL.md Rule 5), so the engine does it.
 - **Reconnect / resync:** values from `added` and `state` never fire actions.
   The engine only releases holds that the new snapshot says are no longer
   held. Anything else waits for the next real input.
 - **Node removed mid-macro:** a macro that node started is cancelled, and any
   key it put `down` but hadn't released yet is released. The same happens
   when a node is replaced, or is missing after a resync.
-- **After a panic,** a button or stick that is still held stays released until
-  you let go and press or push again.
+- **After a panic,** anything still held stays released until it changes:
+  a button or stick until you let go and press or push again, a switch until
+  it goes off and on again, a hand until it leaves the hold zone and comes back.
 - **Always released:** every held key is released on exit, Ctrl+C, SIGTERM,
   SIGHUP, an uncaught crash, or the `panic` command.
 
@@ -288,37 +367,46 @@ A macro must release every key it puts `down`, or the profile is refused.
 Every default lives in one place, [engine/defaults.py](engine/defaults.py),
 and every setting can be overridden per mapping in a profile.
 
-**How they were tuned:** each band was set to hold ±0.03 noise, the top of
-what real knobs and sticks are expected to produce, with a small margin and no
-more. That keeps the controls feeling direct. `tests/test_jitter.py` proves
-each default at ±0.03 across many resting positions and seeds.
+**How they were tuned:** each joystick and knob band was set to hold ±0.03
+noise, the top of what real sticks and knobs are expected to produce, with a
+small margin and no more. That keeps the controls feeling direct.
+`tests/test_jitter.py` proves each default across many resting positions and
+seeds. The ultrasonic's zone hysteresis (1.0 cm) and step size (5 cm) are your
+chosen values; its reverse hysteresis (1.0 cm) gives a 6 cm step band.
 
 | Setting | Used by | Default | What it does | Too high feels like | Too low feels like |
 |---|---|---|---|---|---|
-| `step` | knob `steps` | `0.05` | how far the knob turns per fired action (20 per full turn) | sluggish: lots of turning for one volume notch | twitchy: a nudge fires many actions; noise can fire steps |
-| `reverse_hysteresis` | knob `steps` | `0.015` | extra turn needed before the first step back the other way | changing direction feels like a dead spot | a knob resting between two steps can tick up/down from noise |
-| `max_pending` | knob `steps` | unlimited | most steps waiting in the queue; older ones are dropped | (unlimited) slow steps keep firing after you stop turning | turns feel "lossy": fast turns drop steps |
-
-`max_pending` stays unlimited by default because a cap also drops the burst of
-steps from one fast flick, losing volume notches. Set it only on a knob whose
-step is a slow action, such as a macro with a delay; `"max_pending": 3` is a
-good start.
-| `hysteresis` | knob `zones` | `0.035` | how far past a zone edge you must go to change zone | zones feel sticky: you overshoot the edge to switch | resting on an edge flickers between two zones |
 | `deadzone` | joystick axis | `0.3` | how far you push before a direction turns on | you must push far before anything happens | slight touches (or a resting stick) trigger movement |
 | `deactivate_at` | joystick axis | `0.2` | where it turns off again (must be below `deadzone`) | close to `deadzone`: a stick held near the edge flickers on/off | far below: the direction stays on until the stick is almost centered |
+| `hysteresis` | ultrasonic `zones` | `1.0` cm | how far past a boundary the hand must go to change zone | zones feel sticky: you overshoot a boundary to switch | a hand resting near a boundary flickers between two zones |
+| `step` | ultrasonic `steps` | `5.0` cm | hand movement per fired action | sluggish: big movements for one step | twitchy: noise and small wobbles fire steps |
+| `reverse_hysteresis` | ultrasonic `steps` | `1.0` cm | extra movement before the first step back the other way | changing direction feels like a dead spot | a resting hand can tick closer/farther from noise |
+| `step` | knob `steps` | `0.05` | how far the knob turns per fired action (20 per full turn) | sluggish: lots of turning for one volume notch | twitchy: a nudge fires many actions; noise can fire steps |
+| `reverse_hysteresis` | knob `steps` | `0.015` | extra turn needed before the first step back the other way | changing direction feels like a dead spot | a knob resting between two steps can tick up/down from noise |
+| `hysteresis` | knob `zones` | `0.035` | how far past a zone edge you must go to change zone | zones feel sticky: you overshoot the edge to switch | resting on an edge flickers between two zones |
+| `max_pending` | knob / ultrasonic `steps` | unlimited | most steps waiting in the queue; older ones are dropped | (unlimited) slow steps keep firing after you stop turning | turns feel "lossy": fast turns drop steps |
 
-**Noise rule of thumb** (measured with the sim's `noise` command, see
+`max_pending` stays unlimited by default because a cap also drops the burst of
+steps from one fast flick, losing volume notches. Set it only on a control
+whose step is a slow action, such as a macro with a delay; `"max_pending": 3`
+is a good start.
+
+**Noise rule of thumb** (measured with the sim's `noise` commands, see
 [sim/README.md](sim/README.md)): a mode stays still as long as the noise's
 peak-to-peak range (2 × amplitude) is smaller than its band.
 
 | Mode | Band | Default band | Holds noise up to |
 |---|---|---|---|
+| joystick | `deadzone − deactivate_at` | 0.1 | ±0.05 (extra margin: a flickering movement key feels worst) |
+| ultrasonic zones | `2 × hysteresis` | 2 cm | ±1 cm |
+| ultrasonic steps | `step + reverse_hysteresis` | 6 cm | ±3 cm |
 | knob steps | `step + reverse_hysteresis` | 0.065 | ±0.0325 |
 | knob zones | `2 × hysteresis` | 0.07 | ±0.035 |
-| joystick | `deadzone − deactivate_at` | 0.1 | ±0.05 (extra margin: a flickering movement key feels worst) |
 
 If the real nodes turn out noisier, widen the band for that mode in
 `engine/defaults.py`. If they're quieter, you can narrow it for a snappier feel.
+The ultrasonic is the one most likely to need it: its noise depends on the
+firmware's smoothing (PROTOCOL.md asks for a median of 5 readings).
 
 
 ## Key names
@@ -366,6 +454,7 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `engine/executor.py` | Executor interface, FakeExecutor, KeyTracker (shared-key counting) |
 | `engine/keyboard.py` | KeyboardExecutor (pynput), macOS permission check |
 | `engine/defaults.py` | every feel setting's default, in one place |
+| `engine/kinds.py` | how each control KIND is mapped (shapes, step/zone names, per-kind defaults) |
 | `engine/runner.py` | ActionRunner: one worker, per-control lanes, max_pending, panic, close |
 | `engine/safety.py` | atexit + signal hooks that release every key |
 | `engine/engine.py` | Engine: the stub plus mapping and output |
@@ -398,7 +487,9 @@ grid line ─▶ EngineStub (validate, track slots) ─▶ Engine
 | `tests/test_mapper.py` | the pure mapper: buttons, knob steps/zones, joystick, resync, unmapped, wrong node |
 | `tests/test_runner.py` | queue order, macro delays (fake clock), shared keys, panic, release-all |
 | `tests/test_engine.py` | end to end through the sim with FakeExecutor, every scenario with the example profile, SIGTERM |
-| `tests/test_jitter.py` | noisy resting knobs/sticks don't flicker; the noise is seeded |
+| `tests/test_jitter.py` | noisy resting knobs, sticks and hands don't flicker; the noise is seeded |
+| `tests/test_switch.py` | the switch node: protocol, sim, profile shapes, on/off/hold, resync, panic |
+| `tests/test_ultrasonic.py` | the ultrasonic node: range, 0.5 cm threshold, end values, zones, steps, "no hand", hold zones |
 | `tests/test_edge_cases.py` | Ctrl+C / quit mid-action (real subprocess), panic mid-motion, node removed mid-macro, shared keys across nodes, garbage mid-sweep, long-run memory, lanes, max_pending |
 | `tests/test_live.py` | live mode's controller and its feedback-loop filter (no real keyboard used) |
 

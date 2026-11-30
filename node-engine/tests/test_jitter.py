@@ -188,7 +188,7 @@ def test_noise_off_and_bad_values():
         assert len(rig.session.log.lines("grid → pc")) == before   # still knob, no noise: nothing
         with pytest.raises(SimError):
             rig.do("noise 0.5")
-        with pytest.raises(SimError, match="no knob or axis"):
+        with pytest.raises(SimError, match="no knob, axis or distance"):
             rig.do("add 0 buttons4", "rest 0 1")
     finally:
         rig.close()
@@ -248,3 +248,58 @@ def test_zone_default_hysteresis_is_capped_for_many_small_zones():
     p = profile({"slot": 0, "node": "knob", "control": 0, "mode": "zones",
                  "zones": [tap("a")] * 20})                 # zone width 0.05
     assert p.lookup(0, "knob", 0).hysteresis == pytest.approx(0.0125)
+
+
+# ---- ultrasonic (distance, cm) ----------------------------------------------------
+# Defaults: zone hysteresis 1.0 cm (band 2 cm: holds < ±1 cm), steps 5 cm with
+# 1.0 cm reverse hysteresis (band 6 cm: holds < ±3 cm).
+# HARDWARE: real noise depends on the firmware's smoothing (median of 5).
+
+def dist_zones_rig(hysteresis=None):
+    m = {"slot": 3, "node": "ultrasonic", "control": 0, "mode": "zones",
+         "boundaries": [10, 30], "zones": [tap("n"), tap("m"), tap("f")]}
+    if hysteresis is not None:
+        m["hysteresis"] = hysteresis
+    return Rig(m)
+
+
+def rest_hand(rig, cm, noise_cm, seed):
+    rig.do("add 3 ultrasonic 50", f"dist 3 {cm}")
+    before = len(downs(rig))
+    rig.do(f"noise dist {noise_cm} {seed}", "rest 3 3")
+    return downs(rig)[before:]
+
+
+@pytest.mark.parametrize("cm", [9.5, 10.0, 10.5, 29.5, 30.0, 30.5])
+@pytest.mark.parametrize("seed", MANY_SEEDS)
+def test_hand_resting_on_a_zone_boundary_does_not_flicker(cm, seed):
+    rig = dist_zones_rig()
+    try:
+        assert len(rest_hand(rig, cm, 0.9, seed)) <= 1
+    finally:
+        rig.close()
+
+
+def test_distance_noise_wider_than_the_zone_band_flickers_and_wider_hysteresis_fixes_it():
+    rig = dist_zones_rig()
+    try:
+        assert len(rest_hand(rig, 10.0, 2.0, seed=4)) > 1
+    finally:
+        rig.close()
+    rig = dist_zones_rig(hysteresis=2.5)
+    try:
+        assert len(rest_hand(rig, 10.0, 2.0, seed=4)) <= 1
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("cm", [45.0, 47.5, 49.9])
+@pytest.mark.parametrize("seed", MANY_SEEDS)
+def test_hand_resting_between_steps_does_not_step_back_and_forth(cm, seed):
+    rig = Rig({"slot": 3, "node": "ultrasonic", "control": 0, "mode": "steps",
+               "closer": tap("volumedown"), "farther": tap("volumeup")})
+    try:
+        fired = rest_hand(rig, cm, 2.5, seed)
+        assert len(set(fired)) <= 1, fired
+    finally:
+        rig.close()

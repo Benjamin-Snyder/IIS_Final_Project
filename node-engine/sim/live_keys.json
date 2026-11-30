@@ -1,8 +1,9 @@
 {
   "layout": [
     { "slot": 0, "node": "buttons4" },
-    { "slot": 1, "node": "knob", "values": [0.5] },
-    { "slot": 2, "node": "joystick" }
+    { "slot": 1, "node": "joystick" },
+    { "slot": 2, "node": "switch" },
+    { "slot": 3, "node": "ultrasonic" }
   ],
 
   "buttons": [
@@ -10,15 +11,21 @@
     { "key": "2", "slot": 0, "control": 1 },
     { "key": "3", "slot": 0, "control": 2 },
     { "key": "4", "slot": 0, "control": 3 },
-    { "key": "space", "slot": 2, "control": 2 }
+    { "key": "space", "slot": 1, "control": 2 }
   ],
 
-  "knobs": [
-    { "slot": 1, "control": 0, "down": "left", "up": "right" }
-  ],
+  "knobs": [],
 
   "joysticks": [
-    { "slot": 2, "up": "i", "left": "j", "down": "k", "right": "l" }
+    { "slot": 1, "up": "i", "left": "j", "down": "k", "right": "l" }
+  ],
+
+  "switches": [
+    { "key": "t", "slot": 2, "control": 0 }
+  ],
+
+  "distances": [
+    { "slot": 3, "control": 0, "closer": "down", "farther": "up", "hand": "n" }
   ],
 
   "panic": "p",

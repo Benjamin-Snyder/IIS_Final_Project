@@ -64,6 +64,24 @@ def ms(seconds):
     return f"{seconds * 1000:.2f} ms"
 
 
+# The flood scenarios use their own layout (knob in slot 1, joystick in 2),
+# so they get a profile that maps exactly that; everything else uses the
+# example profile.
+FLOOD_PROFILE = {"version": 1, "mappings": [
+    {"slot": 1, "node": "knob", "control": 0, "mode": "steps",
+     "clockwise": {"type": "tap", "keys": "volumeup"},
+     "counterclockwise": {"type": "tap", "keys": "volumedown"}},
+    {"slot": 2, "node": "joystick", "control": 0,
+     "left": {"type": "hold", "keys": "a"}, "right": {"type": "hold", "keys": "d"}},
+    {"slot": 2, "node": "joystick", "control": 1,
+     "up": {"type": "hold", "keys": "w"}, "down": {"type": "hold", "keys": "s"}},
+]}
+
+
+def profile_for(name, example):
+    return parse_profile(FLOOD_PROFILE, "flood") if name == "knob_flood.txt" else example
+
+
 def pct(values, p):
     if not values:
         return 0.0
@@ -94,8 +112,8 @@ def run(lines, profile, cost, realtime):
 
 def report_throughput(profile, cost):
     print("1. Throughput (fast mode: no waits, the sim sends as fast as it can)")
-    for name in ("knob_flood.txt", "long_run.txt", "press_spam.txt"):
-        s, wall, drain = run(scenario_lines(name), profile, cost, realtime=False)
+    for name in ("knob_flood.txt", "ultrasonic.txt", "long_run.txt", "press_spam.txt"):
+        s, wall, drain = run(scenario_lines(name), profile_for(name, profile), cost, realtime=False)
         lines = len(s.log.lines(GRID_TO_PC))
         st = s.runner.stats
         print(f"   {name:<18} {lines:>6} grid lines in {wall:6.3f} s = {lines / wall:>8.0f} lines/s; "
@@ -106,10 +124,10 @@ def report_throughput(profile, cost):
 def report_realtime(profile, cost):
     print("\n2. Realtime (sweeps at 200 Hz, like the real ADC loop)")
     for name in ("knob_flood.txt", "demo.txt"):
-        s, wall, drain = run(scenario_lines(name), profile, cost, realtime=True)
+        s, wall, drain = run(scenario_lines(name), profile_for(name, profile), cost, realtime=True)
         st = s.runner.stats
-        lat = list(st.latencies)
-        depths = [d for _, d in st.depth_samples]
+        lat = list(st.latencies) or [0.0]
+        depths = [d for _, d in st.depth_samples] or [0]
         print(f"   {name:<14} {wall:5.2f} s, {st.executed} actions")
         print(f"      event -> action start: median {ms(statistics.median(lat))}, "
               f"p95 {ms(pct(lat, 95))}, p99 {ms(pct(lat, 99))}, max {ms(max(lat))}")

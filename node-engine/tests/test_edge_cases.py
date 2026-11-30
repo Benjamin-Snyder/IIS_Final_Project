@@ -264,7 +264,7 @@ def test_long_run_has_no_growing_memory_or_held_key_leaks():
         assert len(r.session.log.records) <= 500 and len(r.out.events) <= 1000
         assert r.held() == [] and r.session.runner.depth() == 0
         st = r.session.engine.map_state
-        assert st.holds == {} and len(st.knob_baseline) <= 1 and len(st.axis_active) == 0
+        assert st.holds == {} and len(st.step_baseline) <= 1 and len(st.axis_active) == 0
         assert r.session.runner.stats.executed > 10_000
         # Measured: ~1-2 KB of allocator noise per 30 rounds once warm. An
         # unbounded log or event list would grow by megabytes here.

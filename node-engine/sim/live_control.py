@@ -17,7 +17,14 @@ Rules:
     alt+tab etc. still work normally while live mode runs.
   * The pause hotkey toggles capture. While paused nothing is swallowed and
     nothing drives the grid. Pausing first releases every grid input (buttons
-    up, stick centered, knob stops) so nothing stays stuck.
+    up, stick centered, knob and hand stop moving), then releases every key
+    the ENGINE still holds (the panic path), because a switch that is on or a
+    hand inside a hold zone would otherwise keep its key down while you type
+    elsewhere. Those stay released until the switch or hand changes, exactly
+    like after a panic. The switch position and hand distance are left alone.
+  * A switch key toggles the switch. Closer/farther keys move the hand (a tap
+    moves LIVE_DIST_TAP cm; holding moves continuously). The hand key takes the
+    hand away (400 cm = "no hand") and brings it back to where it was.
   * Key autorepeat is ignored: holding a key is one press, so hold vs. tap
     feels like real buttons.
 """
@@ -27,6 +34,7 @@ import threading
 import time
 from collections import deque
 
+from protocol.catalog import BINARY_KINDS, KIND_RANGES, NO_DETECTION
 from sim import config
 from sim.simulator import SimError
 
@@ -48,6 +56,8 @@ class LiveController:
         self.held_buttons = set()             # drive keys holding a grid button down
         self.knob_keys = {}                   # knob key -> time pressed
         self.stick_keys = set()               # stick keys currently down
+        self.dist_keys = {}                   # closer/farther key -> time pressed
+        self._last_hand = {}                  # (slot, control) -> hand distance before it left
         self._last_tick = None
 
     # ---- tap thread ---------------------------------------------------------
@@ -97,12 +107,14 @@ class LiveController:
             if kind == "pause":
                 if value:
                     self.release_inputs()
-                self.note("PAUSED: keys behave normally" if value else "resumed")
+                    self.session.panic()      # nothing the engine holds may stay down
+                self.note("PAUSED: keys behave normally, every key released" if value else "resumed")
             elif kind == "down":
                 self._down(value, now, moved)
             else:
                 self._up(value)
         self._turn_knobs(now, dt, moved)
+        self._move_hands(now, dt, moved)
         self._move_sticks(dt, moved)
         self._resample_noise(moved)
         self.session.pump()
@@ -115,6 +127,7 @@ class LiveController:
             self._sim(sim.release, slot, ctl)
         self.held_buttons.clear()
         self.knob_keys.clear()
+        self.dist_keys.clear()
         self.stick_keys.clear()
         for slot, ctl in self._stick_controls():
             self._sim(sim.move, slot, ctl, 0.0)
@@ -142,6 +155,22 @@ class LiveController:
             self.knob_keys[name] = now
         elif name in k.sticks:
             self.stick_keys.add(name)
+        elif name in (k.switches or {}):
+            slot, ctl = k.switches[name]
+            node = self.session.sim.slots.get(slot)
+            if node is None:
+                self.note(f"ignored: slot {slot} is empty")
+            else:
+                self._sim(self.session.sim.set_switch, slot, not node.sent[ctl])
+        elif name in (k.distances or {}):
+            slot, ctl, sign = k.distances[name]
+            if self._hand_away(slot, ctl):
+                self._toggle_hand(slot, ctl, moved)      # a closer/farther key brings it back
+            else:
+                self._nudge(slot, ctl, sign * config.LIVE_DIST_TAP, moved)
+            self.dist_keys[name] = now
+        elif name in (k.hands or {}):
+            self._toggle_hand(*k.hands[name], moved)
         elif name == k.panic:
             self.session.panic()
             self.note("PANIC: every key released")
@@ -154,6 +183,7 @@ class LiveController:
             self._sim(self.session.sim.release, slot, ctl)
             self.held_buttons.discard(name)
         self.knob_keys.pop(name, None)
+        self.dist_keys.pop(name, None)
         self.stick_keys.discard(name)
 
     def _turn_knobs(self, now, dt, moved):
@@ -161,6 +191,29 @@ class LiveController:
             if now - pressed_at >= config.LIVE_KNOB_HOLD_DELAY:
                 slot, ctl, sign = self.keys.knobs[name]
                 self._nudge(slot, ctl, sign * config.LIVE_KNOB_RATE * dt, moved)
+
+    def _move_hands(self, now, dt, moved):
+        for name, pressed_at in self.dist_keys.items():
+            slot, ctl, sign = self.keys.distances[name]
+            if now - pressed_at >= config.LIVE_DIST_HOLD_DELAY and not self._hand_away(slot, ctl):
+                self._nudge(slot, ctl, sign * config.LIVE_DIST_RATE * dt, moved)
+
+    def _hand_away(self, slot, ctl):
+        pos = self._target(slot, ctl)
+        return pos is not None and pos >= NO_DETECTION["distance"]
+
+    def _toggle_hand(self, slot, ctl, moved):
+        """Hand away (400 cm, "no hand") <-> back where it was."""
+        pos = self._target(slot, ctl)
+        if pos is None:
+            return
+        if self._hand_away(slot, ctl):
+            back = self._last_hand.get((slot, ctl), config.LIVE_DIST_HAND_START)
+            self._sim(self.session.sim.move, slot, ctl, back)
+        else:
+            self._last_hand[(slot, ctl)] = pos
+            self._sim(self.session.sim.move, slot, ctl, NO_DETECTION["distance"])
+        moved.add((slot, ctl))
 
     def _move_sticks(self, dt, moved):
         """Each axis heads for the pushed direction (opposite keys cancel) at
@@ -183,17 +236,19 @@ class LiveController:
     def _resample_noise(self, moved):
         """With `noise` on, a control left alone still wobbles, like hardware."""
         sim = self.session.sim
-        if not sim.noise:
+        if not (sim.noise or sim.noise_cm):
             return
         for slot, node in sim.slots.items():
             for ctl, c in enumerate(node.type.controls):
-                if c.kind != "button" and (slot, ctl) not in moved:
+                if c.kind not in BINARY_KINDS and (slot, ctl) not in moved:
                     self._sim(sim.move, slot, ctl, node.target[ctl])
 
     def _nudge(self, slot, ctl, delta, moved):
+        """Move a knob or hand by `delta`, clamped to its kind's range."""
         pos = self._target(slot, ctl)
         if pos is not None:
-            self._sim(self.session.sim.move, slot, ctl, round(max(0.0, min(1.0, pos + delta)), 6))
+            lo, hi = KIND_RANGES[self.session.sim.slots[slot].type.controls[ctl].kind]
+            self._sim(self.session.sim.move, slot, ctl, round(max(lo, min(hi, pos + delta)), 6))
             moved.add((slot, ctl))
 
     def _target(self, slot, ctl):

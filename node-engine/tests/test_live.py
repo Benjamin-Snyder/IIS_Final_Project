@@ -2,6 +2,7 @@
 and a fake clock, and the tap filter with raw event fields. No event tap is
 installed and no key is pressed."""
 
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -21,13 +22,20 @@ NONE = frozenset()
 CTRL_ALT = frozenset({"ctrl", "alt"})
 
 
+def knob_keys():
+    """The default layout with a KNOB in slot 1 (left/right arrows), for the
+    knob tests. The default layout itself no longer has a knob."""
+    return dataclasses.replace(load_live_keys(), layout=((0, "buttons4", None), (1, "knob", [0.5])),
+                               knobs={"left": (1, 0, -1), "right": (1, 0, 1)}, sticks={})
+
+
 class Live:
     """A LiveController on a Rig with the default key layout and a fake clock."""
 
-    def __init__(self, *mappings):
+    def __init__(self, *mappings, keys=None):
         self.rig = Rig(*mappings)
         self.now = 0.0
-        self.ctl = LiveController(self.rig.session, load_live_keys(), clock=lambda: self.now)
+        self.ctl = LiveController(self.rig.session, keys or load_live_keys(), clock=lambda: self.now)
         self.ctl.setup()
         self.mods = PhysicalModifiers()
 
@@ -61,8 +69,8 @@ class Live:
 def live():
     made = []
 
-    def make(*mappings):
-        lv = Live(*mappings)
+    def make(*mappings, **kw):
+        lv = Live(*mappings, **kw)
         made.append(lv)
         return lv
     yield make
@@ -75,7 +83,7 @@ def live():
 def test_layout_is_attached_on_start(live):
     lv = live()
     assert {s: e["node"] for s, e in lv.rig.session.engine.nodes.items()} == \
-        {0: "buttons4", 1: "knob", 2: "joystick"}
+        {0: "buttons4", 1: "joystick", 2: "switch", 3: "ultrasonic"}
 
 
 def test_button_key_down_and_up_drive_press_and_release(live):
@@ -98,7 +106,7 @@ def test_autorepeat_is_swallowed_but_ignored(live):
 
 
 def test_space_is_the_joystick_click(live):
-    lv = live(btn(2, 2, tap("space"), node="joystick"))
+    lv = live(btn(1, 2, tap("space"), node="joystick"))
     lv.tap("space")
     assert lv.downs() == ["space"]
 
@@ -106,7 +114,7 @@ def test_space_is_the_joystick_click(live):
 # ---- knob ------------------------------------------------------------------
 
 def test_knob_tap_moves_one_increment(live):
-    lv = live()
+    lv = live(keys=knob_keys())
     lv.tap("right")
     assert lv.value(1, 0) == pytest.approx(0.5 + config.LIVE_KNOB_TAP)
     lv.tap("left")
@@ -115,7 +123,8 @@ def test_knob_tap_moves_one_increment(live):
 
 
 def test_holding_a_knob_key_turns_continuously_and_fires_steps(live):
-    lv = live({"slot": 1, "node": "knob", "control": 0, "mode": "steps", "clockwise": tap("volumeup")})
+    lv = live({"slot": 1, "node": "knob", "control": 0, "mode": "steps", "clockwise": tap("volumeup")},
+              keys=knob_keys())
     lv.key("right")
     lv.tick(config.LIVE_KNOB_HOLD_DELAY - 0.05)
     assert lv.value(1, 0) == pytest.approx(0.51)     # only the first tap so far
@@ -131,17 +140,17 @@ def test_holding_a_knob_key_turns_continuously_and_fires_steps(live):
 # ---- stick -----------------------------------------------------------------
 
 def test_stick_ramps_gradually_through_the_deadzone(live):
-    lv = live({"slot": 2, "node": "joystick", "control": 1, "up": hold("w")})
+    lv = live({"slot": 1, "node": "joystick", "control": 1, "up": hold("w")})
     lv.key("i")                                      # i = up = Y toward -1
     lv.tick(0.1)                                     # 2.0/s × 0.1 s = 0.2: inside the deadzone
-    assert -0.25 < lv.value(2, 1) < -0.15 and lv.rig.held() == []
+    assert -0.25 < lv.value(1, 1) < -0.15 and lv.rig.held() == []
     lv.tick(0.1)                                     # 0.4: past 0.3, w goes down
     assert lv.rig.held() == ["w"]
     lv.tick(0.5)
-    assert lv.value(2, 1) == -1.0
+    assert lv.value(1, 1) == -1.0
     lv.key("i", down=False)
     lv.tick(0.3)                                     # springs back to center
-    assert lv.value(2, 1) == 0.0 and lv.rig.held() == []
+    assert lv.value(1, 1) == 0.0 and lv.rig.held() == []
 
 
 def test_stick_diagonal_and_opposite_keys_cancel(live):
@@ -149,10 +158,10 @@ def test_stick_diagonal_and_opposite_keys_cancel(live):
     lv.key("i")
     lv.key("j")
     lv.tick(1.0)
-    assert (lv.value(2, 0), lv.value(2, 1)) == (-1.0, -1.0)   # up + left
+    assert (lv.value(1, 0), lv.value(1, 1)) == (-1.0, -1.0)   # up + left
     lv.key("l")                                                # left + right cancel
     lv.tick(1.0)
-    assert lv.value(2, 0) == 0.0 and lv.value(2, 1) == -1.0
+    assert lv.value(1, 0) == 0.0 and lv.value(1, 1) == -1.0
 
 
 # ---- panic / exit / modifiers / pause -------------------------------------------
@@ -185,14 +194,14 @@ def test_non_drive_keys_pass_through(live):
 
 
 def test_pause_releases_inputs_passes_keys_through_and_resume(live):
-    lv = live(btn(0, 1, hold("shift")), {"slot": 2, "node": "joystick", "control": 0, "right": hold("d")})
+    lv = live(btn(0, 1, hold("shift")), {"slot": 1, "node": "joystick", "control": 0, "right": hold("d")})
     lv.key("2")
     lv.key("l")
     lv.tick(0.5)
     assert sorted(lv.rig.held()) == ["d", "shift"]
     assert lv.key("l", mods=CTRL_ALT) is True                 # the hotkey itself is swallowed
     assert lv.ctl.paused
-    assert lv.rig.held() == [] and lv.value(2, 0) == 0.0      # buttons up, stick centered
+    assert lv.rig.held() == [] and lv.value(1, 0) == 0.0      # buttons up, stick centered
     assert "PAUSED" in render(lv.ctl)
     assert lv.key("2", down=False) is True                    # its down was swallowed: so is its up
     assert lv.key("2") is False and lv.key("l") is False      # paused: keys go to the app
@@ -288,9 +297,13 @@ def bad_layout(tmp_path, **changes):
 def test_default_layout_matches_the_brief():
     k = load_live_keys()
     assert {n: k.buttons[n] for n in "1234"} == {"1": (0, 0), "2": (0, 1), "3": (0, 2), "4": (0, 3)}
-    assert k.buttons["space"] == (2, 2)
-    assert k.knobs == {"left": (1, 0, -1), "right": (1, 0, 1)}
-    assert k.sticks == {"i": (2, 1, -1), "j": (2, 0, -1), "k": (2, 1, 1), "l": (2, 0, 1)}
+    assert k.layout == ((0, "buttons4", None), (1, "joystick", None), (2, "switch", None),
+                        (3, "ultrasonic", None))
+    assert k.buttons["space"] == (1, 2)
+    assert k.knobs == {}
+    assert k.sticks == {"i": (1, 1, -1), "j": (1, 0, -1), "k": (1, 1, 1), "l": (1, 0, 1)}
+    assert k.switches == {"t": (2, 0)}
+    assert k.distances == {"down": (3, 0, -1), "up": (3, 0, 1)} and k.hands == {"n": (3, 0)}
     assert (k.panic, k.exit, k.pause.describe()) == ("p", ("q", "esc"), "ctrl+alt+l")
     assert not {"w", "a", "s", "d"} & k.drive_keys()          # no overlap with WASD output
 
@@ -316,3 +329,84 @@ def test_only_live_mode_uses_the_key_listener():
         if pattern.search(path.read_text()):
             offenders.append(rel)
     assert offenders == []
+
+
+# ---- switch and ultrasonic keys ------------------------------------------------------
+
+def test_switch_key_toggles_the_switch(live):
+    lv = live({"slot": 2, "node": "switch", "control": 0, "on": tap("x"), "off": tap("y")})
+    assert lv.tap("t") == (True, True)
+    assert lv.value(2, 0) == 1 and lv.downs() == ["x"]
+    lv.tick(0.5)
+    assert lv.value(2, 0) == 1                        # a switch stays on
+    lv.tap("t")
+    assert lv.value(2, 0) == 0 and lv.downs() == ["x", "y"]
+
+
+def test_hand_starts_away_and_a_closer_key_brings_it_in(live):
+    lv = live()
+    assert lv.value(3, 0) == 400.0
+    lv.tap("down")
+    assert lv.value(3, 0) == config.LIVE_DIST_HAND_START
+    lv.tap("down")
+    assert lv.value(3, 0) == config.LIVE_DIST_HAND_START - config.LIVE_DIST_TAP
+    lv.tap("up")
+    lv.tap("up")
+    assert lv.value(3, 0) == config.LIVE_DIST_HAND_START + config.LIVE_DIST_TAP
+
+
+def test_holding_a_distance_key_moves_the_hand_continuously(live):
+    lv = live()
+    lv.tap("n")                                        # hand in at 50 cm
+    lv.key("down")
+    lv.tick(config.LIVE_DIST_HOLD_DELAY + 0.5)         # then 30 cm/s for ~0.5 s
+    lv.key("down", down=False)
+    assert 30 < lv.value(3, 0) < 40
+    v = lv.value(3, 0)
+    lv.tick(0.5)
+    assert lv.value(3, 0) == v                         # stops when released
+    lv.key("down")
+    lv.tick(3.0)
+    assert lv.value(3, 0) == 2.0                       # clamped at the near end
+
+
+def test_hand_key_takes_the_hand_away_and_back(live):
+    lv = live()
+    lv.tap("n")
+    lv.tap("down")
+    here = lv.value(3, 0)
+    lv.tap("n")
+    assert lv.value(3, 0) == 400.0                     # no hand
+    lv.tap("n")
+    assert lv.value(3, 0) == here                      # back where it was
+
+
+def test_pause_releases_switch_and_hand_holds_without_moving_them(live):
+    lv = live({"slot": 2, "node": "switch", "control": 0, "on": hold("shift")},
+              {"slot": 3, "node": "ultrasonic", "control": 0, "mode": "zones", "boundaries": [10],
+               "zones": [hold("space"), None]})
+    lv.tap("t")
+    lv.tap("n")
+    lv.key("down")
+    lv.tick(2.0)                                       # hand in under 10 cm
+    lv.key("down", down=False)
+    assert sorted(lv.rig.held()) == ["shift", "space"]
+    lv.key("l", mods=CTRL_ALT)                         # pause
+    assert lv.rig.held() == []                         # nothing stays down while paused
+    assert lv.value(2, 0) == 1 and lv.value(3, 0) < 10 # the switch and hand weren't moved
+    lv.key("l", down=False, mods=CTRL_ALT)
+    lv.key("l", mods=CTRL_ALT)                         # resume
+    assert lv.rig.held() == []                         # still released (like after a panic)...
+    lv.tap("t")
+    lv.tap("t")
+    assert lv.rig.held() == ["shift"]                  # ...until the switch goes off and on
+
+
+def test_readout_legend_lists_every_drive_key(live):
+    lv = live()
+    text = render(lv.ctl, width=200)
+    for words in ("1 2 3 4 = buttons4", "space = joystick click", "ijkl = stick", "t = toggle switch",
+                  "down/up = hand closer/farther", "n = hand away/back",
+                  "ctrl+alt+l = pause/resume", "p = panic", "q/esc = exit"):
+        assert words in text, words
+    assert "switch" in text and "no hand" in text

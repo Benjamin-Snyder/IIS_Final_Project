@@ -41,5 +41,15 @@ DEACTIVATE_AT = 0.2        # ...and deactivates when |value| drops below this.
                            # worst-feeling failure, and the stick springs back fast, so
                            # releasing at 0.2 instead of 0.25 costs only a few ms.
 
+# Ultrasonic (kind "distance", in centimetres)
+DISTANCE_STEP = 5.0                # "steps" mode: hand movement per fired step
+DISTANCE_REVERSE_HYSTERESIS = 1.0  # extra cm before the first step the other way.
+                                   # Band 5 + 1 = 6 cm: holds ±3 cm of (smoothed) noise.
+DISTANCE_ZONE_HYSTERESIS = 1.0     # "zones" mode: cm past a boundary to change zone.
+                                   # Band 2 x 1 = 2 cm: holds ±1 cm. Capped at 1/4 of the
+                                   # narrowest zone when a profile doesn't set it.
+# HARDWARE: ultrasonic noise depends on the sensor and the firmware's
+# smoothing (PROTOCOL.md asks for a median of 5). Measure it and re-check.
+
 # Macros (a limit, not a feel setting)
 MAX_DELAY_MS = 60_000      # longest allowed single delay step

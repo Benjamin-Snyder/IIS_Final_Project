@@ -60,25 +60,33 @@ What the labels mean:
 
 ## 3. Commands
 
-Slots and controls count from 0. The grid has 3 slots: 0, 1 and 2.
+Slots and controls count from 0. The grid has 4 slots: 0, 1, 2 and 3. The
+default layout (used by the demo, live mode and the example profile) is
+slot 0 = buttons4, slot 1 = joystick, slot 2 = switch, slot 3 = ultrasonic.
 
 Controls per node:
 
-- buttons4 : controls 0-3 are buttons
-- knob     : control 0 is the knob (0.0 to 1.0)
-- joystick : control 0 = X axis, 1 = Y axis (-1.0 to 1.0), 2 = click button
+- buttons4   : controls 0-3 are buttons: 0 = triangle, 1 = circle, 2 = cross, 3 = square
+- joystick   : control 0 = X axis, 1 = Y axis (-1.0 to 1.0), 2 = click button
+- switch     : control 0 is the switch (1 = on, 0 = off; it stays on)
+- ultrasonic : control 0 is the distance in cm (2.0 to 400.0; 400.0 = no hand)
+- knob       : control 0 is the knob (0.0 to 1.0). No current hardware; kept for testing.
 
 ### Nodes
 
     add <slot> <node> [values...]
-        Attach buttons4, knob or joystick. You can give one starting value
-        per control (sent in the `added` message). Default: 0 for each.
+        Attach buttons4, joystick, switch, ultrasonic or knob. You can give
+        one starting value per control (sent in the `added` message).
+        Default: 0 for buttons and switches (off), 0.0 for axes and knobs,
+        400.0 (no hand) for an ultrasonic.
         e.g.  add 0 buttons4
-              add 1 knob 0.42
-              add 0 buttons4 0 1 0 0     (button 1 already held when plugged in)
+              add 2 switch 1              (plugged in already on)
+              add 3 ultrasonic 25         (a hand is already at 25 cm)
+              add 0 buttons4 0 1 0 0      (circle already held when plugged in)
 
     remove <slot>
-        Detach a node. Held buttons get NO release message (PROTOCOL.md Rule 5).
+        Detach a node. Held buttons and switches that are on get NO release or
+        "off" message (PROTOCOL.md Rule 5).
         e.g.  remove 0
 
 ### Buttons
@@ -109,16 +117,36 @@ Controls per node:
 
     joy <slot> <x> <y>
         Move the stick. Each axis is -1.0 to 1.0. Only axes that moved are sent.
-        e.g.  joy 2 -0.6 0
+        e.g.  joy 1 -0.6 0
 
     joy sweep <slot> <x0> <y0> <x1> <y1> <sec>
         Move the stick smoothly from (x0, y0) to (x1, y1).
-        e.g.  joy sweep 2 0 0 1 -1 1.5
+        e.g.  joy sweep 1 0 0 1 -1 1.5
 
     click <slot> [down|up]
         Joystick click. With no down/up it presses then releases.
-        e.g.  click 2
-              click 2 down
+        e.g.  click 1
+              click 1 down
+
+### Switch
+
+    switch <slot> on|off
+        Flip a switch node. Unlike a button it STAYS where you put it, and it
+        can't be turned on twice in a row (change-only, Rule 1).
+        e.g.  switch 2 on
+
+### Ultrasonic
+
+    dist <slot> <cm>
+        Put a hand at this distance (2.0 to 400.0 cm). 400 = take the hand away.
+        Only moves of 0.5 cm or more are sent, except the end values 2.0 and
+        400.0, which are always sent.
+        e.g.  dist 3 25
+              dist 3 400
+
+    dist sweep <slot> <from> <to> <sec>
+        Move the hand smoothly.
+        e.g.  dist sweep 3 60 5 1
 
 ### Checking
 
@@ -158,16 +186,26 @@ Controls per node:
         e.g.  noise 0.02 1
 
     rest <slot> <sec>
-        Leave a knob/stick where it is for sec seconds, sampling it at
-        SWEEP_HZ. With noise on this is "hardware sitting still": readings
-        wobble around the real position. Use it to check that a knob on a
-        step or zone boundary, or a stick near the deadzone, doesn't flicker.
+        Leave a knob, stick or hand where it is for sec seconds, sampling it
+        at SWEEP_HZ. With noise on this is "hardware sitting still": readings
+        wobble around the real position. Use it to check that a knob or hand
+        on a step or zone boundary, or a stick near the deadzone, doesn't
+        flicker.
         e.g.  knob 1 0.575
               noise 0.02 1
               rest 1 3
 
-    Real nodes are probably ±0.01-0.03. The engine's bands, and which noise
-    levels they hold, are in node-engine/README.md ("Feel settings").
+    noise dist <cm> [seed]
+        The same for ultrasonic readings, in cm (0 to 20). A reading of 400.0
+        (no hand) stays exact, because a sensor with nothing in front of it
+        times out the same way every time. `noise off` turns both kinds off.
+        e.g.  dist 3 10
+              noise dist 0.8 1
+              rest 3 3
+
+    Real knobs and sticks are probably ±0.01-0.03; a smoothed ultrasonic maybe
+    ±0.5-1 cm. The engine's bands, and which noise levels they hold, are in
+    node-engine/README.md ("Feel settings").
     # HARDWARE: measure the real nodes' noise and test with that amplitude.
 
 ### Remapping (only with --profile, see node-engine/README.md)
@@ -268,7 +306,7 @@ The runner's exit code:
 
 Included scenarios (in `sim/scenarios/`):
 
-- demo.txt               : normal use of all three node types
+- demo.txt               : normal use of all four real node types (default layout)
 - remove_while_held.txt  : nodes pulled out with buttons held (no release is sent)
 - press_spam.txt         : rapid press/release spam, including with no gap at all
 - knob_flood.txt         : fast knob and joystick sweeps (a message flood)
@@ -281,6 +319,8 @@ Included scenarios (in `sim/scenarios/`):
 - shared_key_two_nodes.txt : two nodes held at once, released in both orders
 - jitter_rest.txt        : noisy knob/stick resting on boundaries (seeded)
 - long_run.txt           : thousands of events (run with --fast)
+- switch.txt             : a switch stays on, is pulled out while on, comes back on, reconnects
+- ultrasonic.txt         : a hand sweeps in to the 2.0 cm end, leaves (400.0), rests noisily on a boundary
 
 A new .txt file in `sim/scenarios/` is picked up by the tests automatically.
 
@@ -308,7 +348,7 @@ Options: `--keys FILE` (key layout, default `sim/live_keys.json`), `--noise AMP
 
 1. A banner says whether output is **REAL KEYS** or **DRY-RUN**.
 2. Press Enter to start. The layout's nodes are plugged in automatically
-   (default: slot 0 buttons4, slot 1 knob at 0.5, slot 2 joystick).
+   (default: slot 0 buttons4, slot 1 joystick, slot 2 switch, slot 3 ultrasonic).
 3. The terminal switches to a live readout:
    - every control's value, with the stick's deadzone marked
    - the keys the engine is holding
@@ -325,10 +365,12 @@ Privacy & Security, then fully quit the app (Cmd+Q) and reopen it.
 
 | Key | Drives |
 |---|---|
-| `1` `2` `3` `4` | buttons4 controls 0-3 in slot 0. Key down = press, key up = release. |
-| `left` / `right` | knob in slot 1. A tap moves it 0.01. Hold for 0.3 s and it turns 0.5 per second. |
-| `i` `j` `k` `l` | joystick in slot 2: up, left, down, right. The stick ramps out (center to edge in 0.5 s) and springs back to center on release. Diagonals work; opposite keys cancel. |
+| `1` `2` `3` `4` | buttons4 in slot 0: △ triangle, ○ circle, ✕ cross, □ square. Key down = press, key up = release. |
+| `i` `j` `k` `l` | joystick in slot 1: up, left, down, right. The stick ramps out (center to edge in 0.5 s) and springs back to center on release. Diagonals work; opposite keys cancel. |
 | `space` | joystick click |
+| `t` | toggle the switch in slot 2 (it stays where you leave it) |
+| `down` / `up` | ultrasonic in slot 3: move the hand closer / farther. A tap moves it 1 cm. Hold for 0.3 s and it moves 30 cm per second (from 2 to 400 cm). |
+| `n` | take the hand away (400 cm = "no hand") / bring it back to where it was. The hand starts away; a closer or farther key also brings it back (first time: at 50 cm). |
 | `p` | panic: release every key |
 | `q` / `esc` | exit live mode (releases everything) |
 | `ctrl+alt+l` | pause / resume key capture |
@@ -338,17 +380,27 @@ Privacy & Security, then fully quit the app (Cmd+Q) and reopen it.
 - Drive keys only act with **no modifier held**. cmd+q, ctrl+c, alt+tab and
   so on keep working normally.
 - **Pause:** `ctrl+alt+l` turns capture off without exiting. Every grid input
-  is let go first (buttons up, stick centered, knob stops). While paused,
-  nothing is swallowed, nothing drives the grid, and the readout shows PAUSED.
-  Press it again to resume.
-- The rates (tap size, turn speed, stick speeds) are `LIVE_*` in
-  `sim/config.py`. They are sim settings, not engine feel settings.
+  is let go first (buttons up, stick centered, the hand stops moving), then
+  every key the engine still holds is released (the panic path). That covers
+  a switch that is on with a "hold while on" mapping, or a hand inside a hold
+  zone: they would otherwise keep a key down while you type in other apps.
+  The switch position and hand distance aren't changed, and those holds stay
+  released until the switch or hand changes, like after a panic. While
+  paused, nothing is swallowed, nothing drives the grid, and the readout
+  shows PAUSED. Press it again to resume.
+- The readout's top lines list every drive key from the layout file.
+- The rates (tap sizes, speeds, hand start) are `LIVE_*` in `sim/config.py`.
+  They are sim settings, not engine feel settings.
+- A knob can still be driven: add a `"knobs"` entry (e.g. `{"slot": 1,
+  "control": 0, "down": "left", "up": "right"}`) and a knob to `"layout"`.
 
 The layout file maps keys to any slot/control:
 
     "buttons":   [{ "key": "1", "slot": 0, "control": 0 }, ...]
-    "knobs":     [{ "slot": 1, "control": 0, "down": "left", "up": "right" }]
-    "joysticks": [{ "slot": 2, "up": "i", "left": "j", "down": "k", "right": "l" }]
+    "joysticks": [{ "slot": 1, "up": "i", "left": "j", "down": "k", "right": "l" }]
+    "switches":  [{ "key": "t", "slot": 2, "control": 0 }]
+    "distances": [{ "slot": 3, "control": 0, "closer": "down", "farther": "up", "hand": "n" }]
+    "knobs":     []
     "panic": "p", "exit": ["q", "esc"], "pause": "ctrl+alt+l"
 
 Keys are physical US-layout positions. A key can't be used twice. The pause

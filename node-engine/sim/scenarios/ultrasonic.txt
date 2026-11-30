@@ -1,0 +1,28 @@
+# Ultrasonic: distance in cm, 2.0-400.0, 400.0 = nothing detected ("no hand").
+# Threshold 0.5 cm; the end values 2.0 and 400.0 are always sent (Rule 1).
+
+add 3 ultrasonic
+status
+
+# A hand comes in and moves slowly closer, all the way to the 2.0 cm end.
+dist 3 45
+dist sweep 3 45 2 1.5
+status
+
+# Tiny moves under 0.5 cm are not sent...
+dist 3 2.3
+# ...but they add up.
+dist 3 2.6
+
+# The hand is pulled away: 400.0 is always sent.
+dist 3 400
+wait 0.2
+
+# Back in, then resting right on a 10 cm boundary with noisy readings
+# (seeded, so every run is the same).
+dist 3 10
+noise dist 0.8 11
+rest 3 2
+noise off
+dist 3 400
+status

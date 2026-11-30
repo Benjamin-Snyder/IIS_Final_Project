@@ -7,23 +7,36 @@ import pytest
 
 from engine.actions import Hold, Macro, Tap, TypeText
 from engine.keys import KEY_NAMES, ComboError, parse_combo
-from engine.profile import (AxisMapping, KnobSteps, KnobZones, ProfileError, load_profile,
-                            parse_profile, resolve_profile_path, PROFILES_DIR)
+from engine.profile import (AxisMapping, ButtonMapping, ProfileError, StepsMapping, SwitchMapping,
+                            ZonesMapping, load_profile, parse_profile, resolve_profile_path, PROFILES_DIR)
 from sim.run_scenario import main
 
 
 def test_example_profile_loads_and_uses_everything():
     p = load_profile("default.json")
-    kinds = {type(m).__name__ for m in p.mappings.values()}
-    assert {"ButtonMapping", "KnobSteps", "KnobZones", "AxisMapping"} <= kinds
+    # Every mapping shape / mode of the four real nodes...
+    kinds = {type(m) for m in p.mappings.values()}
+    assert kinds == {ButtonMapping, AxisMapping, SwitchMapping, ZonesMapping, StepsMapping}
+    switches = [m for m in p.mappings.values() if isinstance(m, SwitchMapping)]
+    assert any(isinstance(m.on, Hold) for m in switches)                  # hold while on
+    assert any(m.on and m.off and not isinstance(m.on, Hold) for m in switches)   # on/off actions
+    # ...and every action type.
     actions = set()
     for m in p.mappings.values():
-        for a in (getattr(m, "action", None), getattr(m, "clockwise", None),
-                  getattr(m, "negative", None), *getattr(m, "zones", ())):
-            if a is not None:
-                actions.add(type(a))
+        for name in ("action", "on", "off", "increase", "decrease", "negative", "positive"):
+            if getattr(m, name, None) is not None:
+                actions.add(type(getattr(m, name)))
+        actions |= {type(a) for a in getattr(m, "zones", ()) if a is not None}
     assert {Tap, Hold, TypeText, Macro} <= actions
-    assert {m.node for m in p.mappings.values()} == {"buttons4", "knob", "joystick"}
+    assert {m.node for m in p.mappings.values()} == {"buttons4", "joystick", "switch", "ultrasonic"}
+    assert None in p.lookup(3, "ultrasonic", 0).zones                    # a "no action" zone
+
+
+def test_example_profile_explains_its_alternates():
+    data = json.loads(open(f"{PROFILES_DIR}/default.json").read())
+    assert "alternates" in data["_comment"]
+    alternates = [m for m in data["mappings"] if "_comment" in m]
+    assert {(m["slot"], m["node"]) for m in alternates} == {(3, "switch"), (2, "ultrasonic")}
 
 
 def test_bare_name_resolves_in_profiles_dir_and_paths_are_kept():
@@ -167,8 +180,13 @@ def test_cli_dry_run_needs_profile(capsys):
 
 def test_loaded_types():
     p = load_profile("default.json")
-    assert isinstance(p.lookup(1, "knob", 0), KnobSteps)
-    assert isinstance(p.lookup(0, "knob", 0), KnobZones)
-    x = p.lookup(2, "joystick", 0)
+    x = p.lookup(1, "joystick", 0)
     assert isinstance(x, AxisMapping) and (x.negative_name, x.positive_name) == ("left", "right")
-    assert p.lookup(2, "joystick", 1).negative_name == "up"   # Y -1.0 = up
+    assert p.lookup(1, "joystick", 1).negative_name == "up"   # Y -1.0 = up
+    zones = p.lookup(3, "ultrasonic", 0)
+    assert isinstance(zones, ZonesMapping) and zones.boundaries == (10.0, 30.0)
+    assert zones.hysteresis == 1.0                            # the distance default, in cm
+    steps = p.lookup(2, "ultrasonic", 0)
+    assert isinstance(steps, StepsMapping) and (steps.step, steps.reverse_hysteresis) == (5.0, 1.0)
+    assert (steps.increase_name, steps.decrease_name, steps.no_detection) == ("farther", "closer", 400.0)
+    assert isinstance(p.lookup(3, "switch", 0).on, Hold)

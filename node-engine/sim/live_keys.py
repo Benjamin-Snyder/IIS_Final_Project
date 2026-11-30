@@ -38,9 +38,13 @@ class LiveKeys:
     panic: str
     exit: tuple
     pause: Hotkey
+    switches: dict = None   # key -> (slot, control): each press toggles the switch
+    distances: dict = None  # key -> (slot, control, -1 closer / +1 farther)
+    hands: dict = None      # key -> (slot, control): take the hand away / bring it back
 
     def drive_keys(self):
-        return set(self.buttons) | set(self.knobs) | set(self.sticks) | {self.panic, *self.exit}
+        return (set(self.buttons) | set(self.knobs) | set(self.sticks) | set(self.switches or {})
+                | set(self.distances or {}) | set(self.hands or {}) | {self.panic, *self.exit})
 
 
 def load_live_keys(path=None):
@@ -120,6 +124,26 @@ def _parse(d, errors):
             if None not in (k, slot):
                 sticks[k] = (slot, ctl, sign)
 
+    switches = {}
+    for i, sw in enumerate(d.get("switches", [])):
+        w = f"switches[{i}]"
+        k, slot, ctl = key(sw.get("key"), f"{w}.key"), int_field(sw, "slot", w), int_field(sw, "control", w)
+        if None not in (k, slot, ctl):
+            switches[k] = (slot, ctl)
+
+    distances, hands = {}, {}
+    for i, ds in enumerate(d.get("distances", [])):
+        w = f"distances[{i}]"
+        slot, ctl = int_field(ds, "slot", w), int_field(ds, "control", w)
+        for name, sign in (("closer", -1), ("farther", +1)):
+            k = key(ds.get(name), f"{w}.{name}")
+            if None not in (k, slot, ctl):
+                distances[k] = (slot, ctl, sign)
+        if "hand" in ds:
+            k = key(ds.get("hand"), f"{w}.hand")
+            if None not in (k, slot, ctl):
+                hands[k] = (slot, ctl)
+
     panic = key(d.get("panic"), "panic")
     exits = d.get("exit", [])
     if not isinstance(exits, list) or not exits:
@@ -135,4 +159,4 @@ def _parse(d, errors):
         err("pause", f"must be modifier(s) + one key, like \"ctrl+alt+l\", got {d.get('pause')!r}")
     else:
         pause = Hotkey(frozenset(mods), last, d["pause"])
-    return LiveKeys(tuple(layout), buttons, knobs, sticks, panic, exits, pause)
+    return LiveKeys(tuple(layout), buttons, knobs, sticks, panic, exits, pause, switches, distances, hands)

@@ -9,17 +9,18 @@ side effects happen later, in the executor on the worker thread.
 `event` is a validated protocol message (dict). Only `input` ever FIRES an
 action. `added` and `state` set baselines and may RELEASE holds that are no
 longer valid, but never press anything (resync must not fire). `removed`
-releases everything that node was holding (PROTOCOL.md Rule 5: no release
-messages are sent for held buttons, so we must do it ourselves).
+releases everything that node was holding (PROTOCOL.md Rule 5: no release or
+"off" messages are sent for held buttons or on switches, so we must do it).
 """
 
+import bisect
 import math
 from dataclasses import dataclass, field
 
 from engine.actions import Hold, Press, Release
-from engine.profile import AxisMapping, ButtonMapping, KnobSteps, KnobZones
+from engine.profile import AxisMapping, ButtonMapping, StepsMapping, SwitchMapping, ZonesMapping
 from engine.state import EngineState, holder_name, parse_holder
-from protocol.catalog import NODE_TYPES
+from protocol.catalog import BINARY_KINDS, NODE_TYPES
 
 # Statuses for an `input` event (used for the engine's log line).
 MAPPED = "mapped"          # a mapping exists (it may still produce no actions)
@@ -67,35 +68,44 @@ def _on_removed(event, profile, st):
 
 
 def _on_state(event, profile, st):
-    """Resync after (re)connect. Never fires; only releases what is no longer held.
+    """Resync after (re)connect, or after a profile reload. Never fires; only
+    releases what is no longer held.
 
     For each current hold, keep it only if the snapshot shows the same node in
-    the same slot AND that control is still "on" (button still 1, axis still
-    past its release point on the same side). Anything else is released.
+    the same slot AND that control is still "on": button pressed, switch on,
+    axis still past its release point on the same side, hand still in the
+    same hold zone. Anything else is released.
     A control that is newly "on" in the snapshot is NOT pressed: the next real
-    `input` decides (an axis still pushed out will activate on its next move).
+    `input` decides. A switch that is already on stays released until it goes
+    off and on again; a hand already inside a hold zone until it leaves and
+    comes back; an axis still pushed out activates on its next move.
     """
     nodes = {n["slot"]: n for n in event["nodes"]}
     actions = []
 
     for holder, keys in list(st.holds.items()):
-        slot, node, control, _ = parse_holder(holder)
+        slot, node, control, part = parse_holder(holder)
         n = nodes.get(slot)
         keep = (n is not None and n["node"] == node
-                and _still_on(profile, st, slot, node, control, n["values"][control]))
+                and _still_on(profile, st, slot, node, control, part, n["values"][control]))
         if not keep:
             actions.append(Release(keys, holder))
             del st.holds[holder]
 
-    # Remember which axis sides were active, then rebuild per-slot memory.
-    prev_axis = dict(st.axis_active)
+    # Remember axis sides and zones, then rebuild per-slot memory. For a slot
+    # whose node didn't change, the previous zone/side is carried over (with
+    # hysteresis), so a kept hold and the remembered zone always agree.
+    prev_axis, prev_zone, prev_slots = dict(st.axis_active), dict(st.zone), dict(st.slots)
     for slot in list(st.slots):
         st.forget_slot(slot)
     notes = []
     for slot, n in sorted(nodes.items()):
+        same_node = prev_slots.get(slot) == n["node"]
         st.slots[slot] = n["node"]
-        _set_baselines(st, profile, slot, n["node"], n["values"])
+        _set_baselines(st, profile, slot, n["node"], n["values"], prev_zone if same_node else {})
         notes += _wrong_node_notes(profile, slot, n["node"])
+        if not same_node:
+            continue
         # An axis side stays active only if it was active before and still is.
         for control, value in enumerate(n["values"]):
             m = profile.lookup(slot, n["node"], control)
@@ -105,27 +115,32 @@ def _on_state(event, profile, st):
     return MapResult(actions, st, MAPPED, notes)
 
 
-def _still_on(profile, st, slot, node, control, value):
+def _still_on(profile, st, slot, node, control, part, value):
+    """Is the control that owns this hold still "on" at `value`?"""
     kind = NODE_TYPES[node].controls[control].kind
-    if kind == "button":
+    if kind in BINARY_KINDS:
         return value == 1
-    if kind == "axis":
-        m = profile.lookup(slot, node, control)
+    m = profile.lookup(slot, node, control)
+    if isinstance(m, AxisMapping):
         side = st.axis_active.get((slot, control))
-        return isinstance(m, AxisMapping) and side is not None and _axis_side(value, m, side) == side
+        return side is not None and _axis_side(value, m, side) == side
+    if isinstance(m, ZonesMapping) and part and part.startswith("zone"):
+        return _zone_for(value, m, st.zone.get((slot, control))) == int(part[4:])
     return False
 
 
-def _set_baselines(st, profile, slot, node, values):
+def _set_baselines(st, profile, slot, node, values, prev_zone=None):
     """A node's first values are a starting point, not a movement: record them
     so the next `input` is measured from here, and fire nothing."""
     st.slots[slot] = node
     for control, value in enumerate(values):
+        key = (slot, control)
         m = profile.lookup(slot, node, control)
-        if isinstance(m, KnobSteps):
-            st.knob_baseline[(slot, control)] = value
-        elif isinstance(m, KnobZones):
-            st.knob_zone[(slot, control)] = _zone_for(value, m, None)
+        if isinstance(m, StepsMapping):
+            if not _no_detection(m, value):
+                st.step_baseline[key] = value
+        elif isinstance(m, ZonesMapping):
+            st.zone[key] = _zone_for(value, m, (prev_zone or {}).get(key))
 
 
 def _release_slot(st, slot):
@@ -158,13 +173,15 @@ def _on_input(event, profile, st):
 
     if isinstance(mapping, ButtonMapping):
         actions = _button(mapping, value, st)
-    elif isinstance(mapping, KnobSteps):
-        actions = _knob_steps(mapping, value, st)
-    elif isinstance(mapping, KnobZones):
-        actions = _knob_zones(mapping, value, st)
+    elif isinstance(mapping, SwitchMapping):
+        actions = _switch(mapping, value, st)
+    elif isinstance(mapping, StepsMapping):
+        actions = _steps(mapping, value, st)
+    elif isinstance(mapping, ZonesMapping):
+        actions = _zones(mapping, value, st)
     elif isinstance(mapping, AxisMapping):
         actions = _axis(mapping, value, st)
-    else:  # pragma: no cover - profile.py only builds the four types above
+    else:  # pragma: no cover - profile.py only builds the types above
         actions = []
     return MapResult(actions, st, MAPPED)
 
@@ -178,66 +195,103 @@ def _button(m, value, st):
     return _deactivate(m.action, holder, st)
 
 
-def _knob_steps(m, value, st):
-    """Every `step` of movement from the baseline fires one action.
+def _switch(m, value, st):
+    """Turning on fires "on", turning off fires "off" (either may be empty).
+    If "on" is a hold, its keys stay down while the switch is on and are
+    released when it turns off. Unlike a button, a switch stays at 1."""
+    holder = holder_name(m.slot, m.node, m.control)
+    if isinstance(m.on, Hold):
+        return _activate(m.on, holder, st) if value == 1 else _deactivate(m.on, holder, st)
+    action = m.on if value == 1 else m.off
+    return [action] if action is not None else []
+
+
+def _no_detection(m, value):
+    return m.no_detection is not None and value >= m.no_detection
+
+
+def _steps(m, value, st):
+    """Every `step` of movement from the baseline fires one action
+    (knob: clockwise/counterclockwise; distance: farther/closer).
 
     The baseline moves by WHOLE steps only. From 0.42 to 0.75 with step 0.05
     that is 6 steps (0.30), and the baseline becomes 0.72, so the leftover
     0.03 counts toward the next step instead of being lost. One fast turn can
     therefore fire many steps from a single message.
 
-    REVERSE HYSTERESIS: a knob resting between two step points with noise of
+    REVERSE HYSTERESIS: a value resting between two step points with noise of
     about ±step/2 can step up, then straight back down, forever. With
     reverse_hysteresis > 0, moving AGAINST the direction of the last fired
     step needs that much extra movement before the first reversed step fires.
     The extra is only "paid" once per reversal: after it, steps fire every
-    `step` again. Default 0 = no extra (plain behaviour).
+    `step` again.
+
+    NO HAND (ultrasonic): 400.0 cm means nothing is in front of the sensor,
+    not that a hand moved to 400 cm. Pulling your hand away from 10 cm would
+    otherwise fire ~78 "farther" steps. So a no-detection reading fires
+    nothing and forgets the baseline; the next real reading becomes the new
+    baseline, and the direction memory starts fresh.
     """
     key = (m.slot, m.control)
-    base = st.knob_baseline.get(key)
+    if _no_detection(m, value):
+        st.step_baseline.pop(key, None)
+        st.step_dir.pop(key, None)
+        return []
+    base = st.step_baseline.get(key)
     if base is None:                     # no baseline yet: this value is it
-        st.knob_baseline[key] = value
+        st.step_baseline[key] = value
         return []
     diff = value - base
     sign = 1 if diff > 0 else -1
     distance = abs(diff)
-    last_dir = st.knob_dir.get(key)
+    last_dir = st.step_dir.get(key)
     if last_dir is not None and sign != last_dir:
         distance -= m.reverse_hysteresis   # reversing: pay the extra first
     steps = math.floor(distance / m.step + EPS) if distance > 0 else 0
     if steps <= 0:
         return []
-    st.knob_baseline[key] = round(base + sign * steps * m.step, 9)
-    st.knob_dir[key] = sign
-    action = m.clockwise if sign > 0 else m.counterclockwise
+    st.step_baseline[key] = round(base + sign * steps * m.step, 9)
+    st.step_dir[key] = sign
+    action = m.increase if sign > 0 else m.decrease
     return [action] * steps if action else []
 
 
-def _knob_zones(m, value, st):
-    """Entering a new zone fires that zone's action once. A fast turn that
-    skips zones fires only the zone it lands in."""
+def _zones(m, value, st):
+    """Entering a new zone fires that zone's action once (a null zone fires
+    nothing). A fast move that skips zones fires only the zone it lands in.
+    A HOLD zone keeps its keys down while the value stays in that zone and
+    releases them when it leaves, before the new zone's action."""
     key = (m.slot, m.control)
-    prev = st.knob_zone.get(key)
+    prev = st.zone.get(key)
     zone = _zone_for(value, m, prev)
-    st.knob_zone[key] = zone
+    st.zone[key] = zone
     if prev is None or zone == prev:
         return []
-    return [m.zones[zone]]
+    return (_deactivate(m.zones[prev], _zone_holder(m, prev), st)
+            + _activate(m.zones[zone], _zone_holder(m, zone), st))
 
 
 def _zone_for(value, m, prev):
-    """Zone index for `value`.
+    """Zone index for `value`: zone i is between boundaries[i-1] and
+    boundaries[i]; a value exactly on a boundary belongs to the zone above.
+    The last zone has no upper edge, so 400.0 ("no hand") is the farthest zone.
 
-    HYSTERESIS: once in a zone, the knob must go `hysteresis` PAST the zone's
-    edge before it counts as leaving. A knob resting right on a boundary and
-    jittering by ±0.01 would otherwise flip between two zones and fire both
-    actions over and over.
+    HYSTERESIS: once in a zone, the value must go `hysteresis` PAST the zone's
+    edge before it counts as leaving. A knob or hand resting right on a
+    boundary and jittering would otherwise flip between two zones and fire
+    both actions over and over.
     """
-    n = len(m.zones)
-    width = 1.0 / n
-    if prev is not None and prev * width - m.hysteresis <= value <= (prev + 1) * width + m.hysteresis:
-        return prev
-    return min(int(value * n), n - 1)
+    b = m.boundaries
+    if prev is not None and 0 <= prev <= len(b):
+        lo = b[prev - 1] if prev > 0 else -math.inf
+        hi = b[prev] if prev < len(b) else math.inf
+        if lo - m.hysteresis <= value <= hi + m.hysteresis:
+            return prev
+    return bisect.bisect_right(b, value)
+
+
+def _zone_holder(m, zone):
+    return holder_name(m.slot, m.node, m.control, f"zone{zone}")
 
 
 def _axis(m, value, st):
@@ -266,7 +320,7 @@ def _axis_side(value, m, prev):
     """"neg", "pos" or None for this axis value.
 
     HYSTERESIS: a side ACTIVATES when |value| goes past `deadzone` (0.3) but
-    only DEACTIVATES when |value| drops below `deactivate_at` (0.25). A stick
+    only DEACTIVATES when |value| drops below `deactivate_at` (0.2). A stick
     resting near 0.3 and jittering 0.29/0.31 therefore stays on, instead of
     flickering the key down and up.
     """

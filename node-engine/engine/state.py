@@ -4,17 +4,18 @@ Kept in one plain object (never globals) so the mapper can stay a pure
 function: it receives a state and returns a NEW state, leaving the old one
 untouched. Tests can build any state they like and inspect the result.
 
-What lives here:
+What lives here (all keyed by (slot, control) unless noted):
   slots          slot -> node type currently attached (what the mapper trusts)
-  knob_baseline  (slot, control) -> knob position that steps are counted from.
-                 Set from `added`/`state` without firing (a node's first value
-                 is a starting point, not a movement), then advanced by WHOLE
-                 steps only, so leftover movement carries into the next event.
-  knob_dir       (slot, control) -> +1 / -1, direction of the last fired step
-                 (for reverse_hysteresis).
-  knob_zone      (slot, control) -> index of the zone the knob is in now.
-  axis_active    (slot, control) -> "neg", "pos" or absent. Which end of an
-                 axis is past the deadzone (with hysteresis, see mapper.py).
+  step_baseline  "steps" mode (knob, distance): the position steps are counted
+                 from. Set from `added`/`state` without firing (a node's first
+                 value is a starting point, not a movement), then advanced by
+                 WHOLE steps only, so leftover movement carries into the next
+                 event. Absent for an ultrasonic seeing "no hand" (400 cm):
+                 the next real reading becomes the new baseline.
+  step_dir       +1 / -1, direction of the last fired step (reverse_hysteresis).
+  zone           "zones" mode (knob, distance): index of the zone the value is in.
+  axis_active    "neg", "pos" or absent: which end of an axis is past the
+                 deadzone (with hysteresis, see mapper.py).
   holds          holder name -> keys tuple, for every Press not yet Released.
                  Used to release the right keys on release, removal or resync.
 
@@ -29,27 +30,28 @@ from dataclasses import dataclass, field
 @dataclass
 class EngineState:
     slots: dict = field(default_factory=dict)
-    knob_baseline: dict = field(default_factory=dict)
-    knob_zone: dict = field(default_factory=dict)
+    step_baseline: dict = field(default_factory=dict)
+    zone: dict = field(default_factory=dict)
     axis_active: dict = field(default_factory=dict)
     holds: dict = field(default_factory=dict)
-    knob_dir: dict = field(default_factory=dict)
+    step_dir: dict = field(default_factory=dict)
 
     def copy(self):
         """Copy every table so the mapper never mutates the caller's state."""
-        return EngineState(dict(self.slots), dict(self.knob_baseline), dict(self.knob_zone),
-                           dict(self.axis_active), dict(self.holds), dict(self.knob_dir))
+        return EngineState(dict(self.slots), dict(self.step_baseline), dict(self.zone),
+                           dict(self.axis_active), dict(self.holds), dict(self.step_dir))
 
     def forget_slot(self, slot):
-        """Drop knob/axis memory for a slot (holds are released separately)."""
-        for table in (self.knob_baseline, self.knob_zone, self.axis_active, self.knob_dir):
+        """Drop step/zone/axis memory for a slot (holds are released separately)."""
+        for table in (self.step_baseline, self.zone, self.axis_active, self.step_dir):
             for key in [k for k in table if k[0] == slot]:
                 del table[key]
         self.slots.pop(slot, None)
 
 
 def holder_name(slot, node, control, direction=None):
-    """Who is holding keys, e.g. 'slot0/buttons4/c1' or 'slot2/joystick/c0/left'."""
+    """Who is holding keys, e.g. 'slot0/buttons4/c1', 'slot1/joystick/c0/left' or
+    'slot3/ultrasonic/c0/zone0' (a hold zone)."""
     name = f"slot{slot}/{node}/c{control}"
     return f"{name}/{direction}" if direction else name
 
