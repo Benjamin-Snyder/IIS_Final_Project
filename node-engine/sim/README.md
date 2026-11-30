@@ -27,6 +27,9 @@ Play a scenario instantly and show only the final status:
 
     python3 sim/run_scenario.py sim/scenarios/demo.txt --fast --quiet
 
+Add `--profile default.json` (and optionally `--dry-run`) to either command
+to remap input to keyboard actions. See node-engine/README.md.
+
 Keys at the prompt:
 
 - Up arrow: command history
@@ -143,6 +146,13 @@ Controls per node:
     engine get_state
         Make the engine send a PC → grid message. ping gets a pong back.
         e.g.  engine ping
+
+### Remapping (only with --profile, see node-engine/README.md)
+
+    panic
+        Release every held key now and cancel queued/running actions.
+        With a profile loaded, `status` also shows `keys held: ...`.
+        e.g.  panic
 
 ### Other
 
@@ -277,11 +287,14 @@ What's covered:
                               valid / ignorable / invalid
       engine/source.py        EventSource interface + SimulatedSource
       engine/stub.py          minimal engine: resyncs on hello, tracks state
+      engine/engine.py        the stub + remapping (other engine/ files: see
+                              node-engine/README.md)
       engine/log.py           timestamped, labelled log
       sim/config.py           GRID_SLOTS, THRESHOLD, SWEEP_HZ, ... (all settings)
       sim/simulator.py        the fake grid: state, refusals, change-only logic
       sim/session.py          wires simulator + engine together
       sim/commands.py         command parser (prompt and scenarios)
+      sim/engine_args.py      --profile / --dry-run for both scripts
       sim/status.py           side-by-side status view
       sim/interactive.py      the interactive prompt
       sim/run_scenario.py     the scenario runner

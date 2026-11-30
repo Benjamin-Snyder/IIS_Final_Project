@@ -33,6 +33,7 @@ Every message has a `t` (type) field.
   - button: `1` = pressed, `0` = released
   - knob: `0.0` to `1.0`
   - axis: `-1.0` to `1.0`, where `0.0` = centered
+  - axis direction: X `-1.0` = left, `1.0` = right; Y `-1.0` = up, `1.0` = down
 - **values:** (in `added` and in each `state` node) one value per control, in control-index order, using the ranges above. A held button is just a button value of `1`.
 - **msg:** (in `error`) human-readable description. Required.
 
