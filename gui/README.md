@@ -1,7 +1,7 @@
 # gui/
 
-The desktop GUI for the Modular Grid: a live view of the grid, and (next) the
-editor for assigning actions. Vite + React + TypeScript + Tailwind + Framer
+The desktop GUI for the Modular Grid: a live view of the grid, and the editor
+for assigning actions. Vite + React + TypeScript + Tailwind + Framer
 Motion. Its look is specified in `DESIGN.md`.
 
 The GUI only **displays** engine state and **edits** profiles. It never sends
@@ -71,14 +71,18 @@ src/
     describe.ts           callout text from a mapping ("Tap ⌘⇧4", "< 10 cm · Hold Space")
     layout.ts             every size the stage is built from
     stage.ts              where callouts go and how leader lines run (pure geometry)
+    draft.ts              editing helpers: build mappings, find unfinished fields, route save errors
+    useDraft.ts           the profile being edited; saves itself 400 ms after the last change
     types.ts              shapes of what the server sends
-  ui/                     Button, Kbd, Icon (lucide, one stroke width), Glyph
+  ui/                     Button, Kbd, Icon (lucide, one stroke width), Glyph, form controls
   components/
     TopBar, ProfileMenu, ConnectionStatus, PanicButton
     Stage                 the device view: plate, modules, leader lines, callouts
     stageModel.ts         what each slot shows; rebuilt only when the layout changes
     Plate, Callouts       the plate and module bodies; one slot's callout column
-    SidePanel             opens when you click a control
+    SidePanel             opens when you click a control: live value, editor, save status
+    editor/               MappingEditor (one per kind of control), ActionEditor,
+                          KeyComboPicker, MacroEditor, ZoneEditor
     BottomBar, Toasts, LiveRegion
     nodes/                one drawing per node type (see below)
 ```
@@ -104,6 +108,24 @@ drawings, motion, states). Every component uses only those tokens, and
 - **Sub-frame taps.** A button pressed and released within one frame is
   still flashed. Every press is recorded as a "pulse", and the drawing stays
   lit for a moment.
+- **Editing.** Click a control (on the drawing or its callout) and change it
+  in the side panel. Which editor you get comes from the control's kind in the
+  catalog: a button gets one action; a switch gets on/off or "hold while on";
+  an axis gets an action per direction plus deadzone and release sliders; a
+  knob or distance sensor gets zones or steps.
+  - Changes apply to a local copy at once (the callouts follow), and the
+    whole profile is saved 400 ms after the last change. The engine
+    validates it: if it's invalid, nothing is written, and the error shows on
+    the field that caused it.
+  - Nothing is sent while something is obviously unfinished (a Tap with no
+    keys yet, a macro that presses a key and never releases it); the footer
+    says what's missing.
+  - Saving the active profile hot-reloads it in the engine: every key is
+    released and nothing fires. **Reset** removes the control's mapping.
+  - Key combos: click the field and press them (it records one combo, or
+    modifiers alone when you let go), or add keys from the searchable list.
+    The list is how you get media keys and combos the OS keeps for itself
+    (⌘Tab, ⌘Space).
 - **Accessibility.**
   - Every callout row is a real button, with keyboard focus and a full
     screen-reader label that includes the live state.

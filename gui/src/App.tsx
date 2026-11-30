@@ -7,14 +7,16 @@ import { Stage } from "./components/Stage";
 import { Toasts } from "./components/Toasts";
 import { TopBar } from "./components/TopBar";
 import { connectionView } from "./lib/connection";
-import { useCatalog, useEngineConnection, useProfile } from "./lib/engine";
+import { useCatalog, useEngineConnection } from "./lib/engine";
 import { useGrid } from "./lib/store";
+import { useDraft } from "./lib/useDraft";
 
 export default function App() {
   useEngineConnection();
   const grid = useGrid();
   const catalog = useCatalog(grid.profileVersion);
-  const { profile, error: profileError } = useProfile(grid.profile?.file ?? null, grid.profileVersion);
+  // The profile being edited (saved automatically); the stage shows it too, so callouts follow your edits.
+  const draft = useDraft(grid.profile?.file ?? null, grid.profileVersion);
   const view = connectionView(grid);
   const [selected, setSelected] = useState<{ slot: number; control: number } | null>(null);
 
@@ -39,15 +41,15 @@ export default function App() {
             grid={grid}
             view={view}
             catalog={catalog}
-            profile={profile}
-            profileError={profileError}
+            profile={draft.profile}
+            profileError={draft.loadError}
             selected={selected}
             panelOpen={panelOpen}
             onSelect={select}
           />
           <AnimatePresence>
             {selected && catalog && (
-              <SidePanel key="panel" selected={selected} grid={grid} catalog={catalog} profile={profile} onClose={close} />
+              <SidePanel key="panel" selected={selected} grid={grid} catalog={catalog} draft={draft} onClose={close} />
             )}
           </AnimatePresence>
         </main>

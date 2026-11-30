@@ -99,6 +99,8 @@ export interface KindMapping {
       boundaries: "custom" | "equal";
       actions: string[];
       settings: Record<string, SettingDef>;
+      null_means?: string;
+      hold_means?: string | null;
     };
   };
 }

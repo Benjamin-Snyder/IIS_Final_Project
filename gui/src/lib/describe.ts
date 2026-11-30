@@ -48,6 +48,11 @@ function truncate(text: string, n: number) {
 
 export function describeAction(action: ActionJson | null | undefined, catalog?: Catalog): string {
   if (!action) return "—";
+  const unfinished =
+    ((action.type === "tap" || action.type === "hold") && !action.keys) ||
+    (action.type === "type" && !action.text) ||
+    (action.type === "macro" && !action.steps.length);
+  if (unfinished) return "Not finished";
   switch (action.type) {
     case "tap":
       return `Tap ${formatCombo(action.keys, catalog)}`;

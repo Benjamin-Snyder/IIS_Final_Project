@@ -106,5 +106,12 @@ Inter (bundled, works offline), weights 400/500/600 only.
   "Couldn't save: zones[1].keys: unknown key 'comand'".
   - No filler.
   - No exclamation marks.
+- **Forms** (the side panel): fields are `bg` with a `border` (hover:
+  `fg-3`, error: `bad`), 32 px tall (40 px for key-combo fields), labels in
+  `fg-2` above them, and the error (red) or hint (`fg-3`) below. Choices
+  are segmented controls; the chosen segment is `hover` + `fg-1`, not
+  accent. Sections are separated by borders, not boxes.
+- **Save status** sits in the panel footer: "Saving", "Saved",
+  "Not saved yet: pick the keys" (amber dot), or "Couldn't save: …" (red).
 - **Keyboard hints** where they help: `Esc` closes the panel.
 - **Icons:** lucide only, one stroke width (1.5), via `ui/Icon`.

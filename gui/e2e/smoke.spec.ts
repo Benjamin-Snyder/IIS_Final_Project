@@ -51,3 +51,18 @@ test("a node added in the sim appears in the GUI, and lights up when pressed", a
   await expect(page.getByTestId("slot-0")).toHaveAttribute("data-node", "");
   await expect(page.getByTestId("held")).toContainText("No keys");
 });
+
+test("an edit in the side panel is saved and changes what the engine does", async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${PORT}`);
+  sim("add 0 buttons4");
+  await page.getByRole("button", { name: /Triangle: Tap/ }).click();
+  const panel = page.getByTestId("side-panel");
+  await panel.getByRole("radio", { name: "Type" }).click();
+  await panel.getByRole("textbox", { name: "When pressed text" }).fill("hi from the GUI");
+  await expect(panel.getByTestId("saved")).toBeVisible();
+
+  // The engine hot-reloaded the profile: pressing the key now types the new text.
+  sim("press 0 0");
+  sim("release 0 0");
+  await expect(page.getByTestId("last-action")).toContainText("Type “hi from the GUI”");
+});

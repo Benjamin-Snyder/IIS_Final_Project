@@ -54,6 +54,11 @@
   --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
+/* Native controls (select menus, scrollbars) follow the dark theme. */
+:root {
+  color-scheme: dark;
+}
+
 html,
 body,
 #root {

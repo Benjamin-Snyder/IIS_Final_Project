@@ -2,7 +2,7 @@
 // fired (so you can see it working), and where the grid is. Nothing in it
 // moves unless something happened.
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { controlName, formatCombo, prettyAction } from "../lib/describe";
 import { DURATION, EASE_OUT } from "../lib/layout";
 import type { GridState } from "../lib/store";
@@ -13,6 +13,27 @@ function source(a: ActionEvent, grid: GridState, catalog: Catalog | null) {
   const node = grid.nodes[a.slot];
   const c = catalog?.node_types.find((t) => t.name === node?.node)?.controls[a.control];
   return `Slot ${a.slot}${c ? ` · ${controlName(c)}` : ""}`;
+}
+
+/** The newest action. While a newer one replaces it, the leaving copy steps
+ *  aside (no test id, hidden from screen readers). */
+function LastAction({ text, from, latency }: { text: string; from: string | null; latency: number }) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: DURATION.press, ease: EASE_OUT }}
+      className="flex min-w-0 items-center gap-2"
+      aria-hidden={!present || undefined}
+      data-testid={present ? "last-action" : undefined}
+    >
+      <span className="truncate text-fg-1">{text}</span>
+      {from && <span className="truncate text-fg-2">{from}</span>}
+      <span className="shrink-0 tabular-nums text-fg-3">{Math.round(latency)} ms</span>
+    </motion.div>
+  );
 }
 
 export function BottomBar({ grid, catalog }: { grid: GridState; catalog: Catalog | null }) {
@@ -43,19 +64,8 @@ export function BottomBar({ grid, catalog }: { grid: GridState; catalog: Catalog
         {!last && <span className="text-fg-2">None yet</span>}
         <AnimatePresence mode="popLayout" initial={false}>
           {last && (
-            <motion.div
-              key={last.seq}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: DURATION.press, ease: EASE_OUT }}
-              className="flex min-w-0 items-center gap-2"
-              data-testid="last-action"
-            >
-              <span className="truncate text-fg-1">{prettyAction(last.text, catalog ?? undefined)}</span>
-              {from && <span className="truncate text-fg-2">{from}</span>}
-              <span className="shrink-0 tabular-nums text-fg-3">{Math.round(last.latency_ms)} ms</span>
-            </motion.div>
+            <LastAction key={last.seq} text={prettyAction(last.text, catalog ?? undefined)} from={from}
+              latency={last.latency_ms} />
           )}
         </AnimatePresence>
       </div>

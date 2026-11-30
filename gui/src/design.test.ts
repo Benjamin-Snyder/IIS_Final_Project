@@ -19,7 +19,7 @@ const COLORS = new Set([
 // Non-colour utilities that share a colour utility's prefix.
 const ALSO_OK: Record<string, string[]> = {
   text: ["xs", "sm", "md", "lg", "xl", "left", "right", "center"],
-  border: ["t", "b", "l", "r", "x", "y", "0", "2"],
+  border: ["t", "b", "l", "r", "x", "y", "0", "2", "l-2", "r-2", "t-2", "b-2", "dashed"],
   fill: ["none"],
   stroke: ["none"],
   outline: ["none"],
@@ -136,7 +136,7 @@ describe("design system (gui/DESIGN.md)", () => {
   it("writes copy without exclamation marks or filler", () => {
     const strings = Object.entries(sources)
       .filter(([f]) => f.endsWith(".tsx"))
-      .flatMap(([f, text]) => [...text.matchAll(/>([^<>{}=]*[A-Za-z][^<>{}=]*)</g)].map((m) => `${f}: ${m[1].trim()}`));
+      .flatMap(([f, text]) => [...text.matchAll(/>([^<>{}=&|();]*[A-Za-z][^<>{}=&|();]*)</g)].map((m) => `${f}: ${m[1].trim()}`));
     expect(strings.filter((s) => /!|welcome|magic|awesome|oops/i.test(s.split(": ").slice(1).join(": ")))).toEqual([]);
   });
 });

@@ -46,19 +46,25 @@ export function useCatalog(version: number, store: GridStore = defaultStore): Ca
   return catalog;
 }
 
+export interface LoadedProfile {
+  file: string | null; // the file this is (or failed to be) loaded from
+  profile: ProfileJson | null;
+  error: string | null;
+}
+
 /** The active profile's JSON, refetched when it's switched or saved. If it
  *  can't be read, `error` says why (shown on the stage). */
-export function useProfile(file: string | null, version: number): { profile: ProfileJson | null; error: string | null } {
-  const [state, setState] = useState<{ profile: ProfileJson | null; error: string | null }>({ profile: null, error: null });
+export function useProfile(file: string | null, version: number): LoadedProfile {
+  const [state, setState] = useState<LoadedProfile>({ file: null, profile: null, error: null });
   useEffect(() => {
     if (!file) return;
     let cancelled = false;
     api<{ data: ProfileJson }>(`/api/profiles/${encodeURIComponent(file)}`)
       .then((r) => {
-        if (!cancelled) setState({ profile: r.data, error: null });
+        if (!cancelled) setState({ file, profile: r.data, error: null });
       })
       .catch((e) => {
-        if (!cancelled) setState({ profile: null, error: `Couldn't load ${file}: ${(e as Error).message}` });
+        if (!cancelled) setState({ file, profile: null, error: `Couldn't load ${file}: ${(e as Error).message}` });
       });
     return () => {
       cancelled = true;
