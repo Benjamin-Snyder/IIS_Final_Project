@@ -1,0 +1,150 @@
+{
+ "version": 1,
+ "name": "Default",
+ "_comment": "Maps the four real nodes in the default layout: slot 0 buttons4, slot 1 joystick, slot 2 switch, slot 3 ultrasonic. The LAST TWO mappings are alternates: they only apply if you plug a different node into that slot (a switch into slot 3, an ultrasonic into slot 2). They exist to demonstrate the second switch mode (hold while on) and the second ultrasonic mode (steps), and the GUI's 'saved mapping for another node type' note. Delete them if you don't need them.",
+ "mappings": [
+  {
+   "slot": 0,
+   "node": "buttons4",
+   "control": 0,
+   "action": {
+    "type": "tap",
+    "keys": "cmd+shift+4"
+   }
+  },
+  {
+   "slot": 0,
+   "node": "buttons4",
+   "control": 1,
+   "action": {
+    "type": "hold",
+    "keys": "shift"
+   }
+  },
+  {
+   "slot": 0,
+   "node": "buttons4",
+   "control": 2,
+   "action": {
+    "type": "type",
+    "text": "Hello from the grid!"
+   }
+  },
+  {
+   "slot": 0,
+   "node": "buttons4",
+   "control": 3,
+   "action": {
+    "type": "macro",
+    "steps": [
+     {
+      "tap": "cmd+space"
+     },
+     {
+      "delay_ms": 250
+     },
+     {
+      "text": "Terminal"
+     },
+     {
+      "tap": "enter"
+     }
+    ]
+   }
+  },
+  {
+   "slot": 1,
+   "node": "joystick",
+   "control": 0,
+   "left": {
+    "type": "hold",
+    "keys": "a"
+   },
+   "right": {
+    "type": "hold",
+    "keys": "d"
+   }
+  },
+  {
+   "slot": 1,
+   "node": "joystick",
+   "control": 1,
+   "up": {
+    "type": "hold",
+    "keys": "w"
+   },
+   "down": {
+    "type": "hold",
+    "keys": "s"
+   }
+  },
+  {
+   "slot": 1,
+   "node": "joystick",
+   "control": 2,
+   "action": {
+    "type": "tap",
+    "keys": "space"
+   }
+  },
+  {
+   "slot": 2,
+   "node": "switch",
+   "control": 0,
+   "on": {
+    "type": "tap",
+    "keys": "mute"
+   },
+   "off": {
+    "type": "tap",
+    "keys": "mute"
+   }
+  },
+  {
+   "slot": 3,
+   "node": "ultrasonic",
+   "control": 0,
+   "mode": "zones",
+   "boundaries": [
+    10,
+    30
+   ],
+   "zones": [
+    {
+     "type": "hold",
+     "keys": "space"
+    },
+    {
+     "type": "tap",
+     "keys": "playpause"
+    },
+    null
+   ]
+  },
+  {
+   "_comment": "Alternate: only used if a switch is plugged into slot 3. Holds shift while the switch is on.",
+   "slot": 3,
+   "node": "switch",
+   "control": 0,
+   "on": {
+    "type": "hold",
+    "keys": "shift"
+   }
+  },
+  {
+   "_comment": "Alternate: only used if an ultrasonic is plugged into slot 2. Moving your hand away turns the volume up, moving it closer turns it down.",
+   "slot": 2,
+   "node": "ultrasonic",
+   "control": 0,
+   "mode": "steps",
+   "closer": {
+    "type": "tap",
+    "keys": "volumedown"
+   },
+   "farther": {
+    "type": "tap",
+    "keys": "volumeup"
+   }
+  }
+ ]
+}

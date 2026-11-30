@@ -1,0 +1,67 @@
+// React hooks that connect the GUI to the engine's local server.
+//
+// HOW THE GUI GETS THE CATALOG: GET /api/catalog returns every node type,
+// control (label, symbol, kind), kind (range, unit, how it's mapped) and key
+// name. It's fetched again after every resync (a snapshot), because settings
+// such as default deadzones can change while the GUI is open. Nothing about
+// nodes or keys is hardcoded in the GUI.
+
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import { EngineSocket } from "./socket";
+import { store as defaultStore, type GridStore } from "./store";
+import type { Catalog, ProfileJson } from "./types";
+
+/** Open the live stream for the lifetime of the app. */
+export function useEngineConnection(store: GridStore = defaultStore) {
+  useEffect(() => {
+    const socket = new EngineSocket(
+      (ev) => store.apply(ev),
+      (status) => store.setSocket(status),
+    );
+    socket.start();
+    return () => socket.stop();
+  }, [store]);
+}
+
+/** The catalog, refetched whenever `version` changes (every snapshot). */
+export function useCatalog(version: number, store: GridStore = defaultStore): Catalog | null {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  useEffect(() => {
+    if (version === 0) return;
+    let cancelled = false;
+    api<Catalog>("/api/catalog")
+      .then((c) => {
+        if (cancelled) return;
+        store.setCatalog(c);
+        setCatalog(c);
+      })
+      .catch(() => {
+        /* the socket will reconnect and bump the version again */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [version, store]);
+  return catalog;
+}
+
+/** The active profile's JSON, refetched when it's switched or saved. */
+export function useProfile(file: string | null, version: number): ProfileJson | null {
+  const [profile, setProfile] = useState<ProfileJson | null>(null);
+  useEffect(() => {
+    if (!file) return;
+    let cancelled = false;
+    api<{ data: ProfileJson }>(`/api/profiles/${encodeURIComponent(file)}`)
+      .then((r) => {
+        if (!cancelled) setProfile(r.data);
+      })
+      .catch(() => {
+        if (!cancelled) setProfile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [file, version]);
+  return profile;
+}

@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* Design tokens. One accent colour; everything else is a neutral grey ramp.
+   Status colours (ok / warn / bad) are only used for status. */
+@theme {
+  --color-bg: #0c0e12;
+  --color-surface: #14171d;
+  --color-surface-2: #1a1e26;
+  --color-surface-3: #222732;
+  --color-line: #262b35;
+  --color-line-strong: #343a47;
+  --color-ink: #e8ebf1;
+  --color-muted: #8b92a3;
+  --color-faint: #596072;
+  --color-accent: #5b8cff;
+  --color-accent-ink: #0b1020;
+  --color-ok: #3ccf8e;
+  --color-warn: #f2b13d;
+  --color-bad: #f2605d;
+
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+/* Keyboard focus is always visible (mouse clicks don't show it). */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* A faint dotted backdrop behind the device, like a product stage. */
+.stage {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(circle at 50% 0%, rgba(91, 140, 255, 0.07), transparent 55%),
+    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    22px 22px;
+}
+
+@keyframes shimmer {
+  0% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.shimmer {
+  animation: shimmer 1.6s var(--ease-snappy) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}
