@@ -51,10 +51,11 @@ class Link:
     it changes as ports come and go; sending with nothing attached is dropped
     (the reader will reconnect and the engine resyncs then)."""
 
-    def __init__(self, log):
+    def __init__(self, log, tap=None):
         self._lock = threading.Lock()
         self._source = None
         self.log = log
+        self.tap = tap                    # callable(direction, line) or None: --raw-log
 
     def attach(self, source):
         with self._lock:
@@ -74,7 +75,9 @@ class Link:
         try:
             source.send_line(line)
         except SerialLost:
-            pass                          # the reader thread notices and reconnects
+            return                        # the reader thread notices and reconnects
+        if self.tap is not None:
+            self.tap(">", line)
 
     def read_line(self, timeout=0.0):     # unused: lines arrive through the inbox
         return None
@@ -86,12 +89,15 @@ class EngineHost:
         from server.events import EventBus
         self.bus = bus or EventBus()
         self.log = log or Log(echo=False, max_records=history_limit)
-        self.raw_log = raw_log            # callable(line) or None: --raw-log
+        # --raw-log: callable(direction, text) or None. direction is "<" for a
+        # line from the grid (exactly as received), ">" for a line to it, "#"
+        # for a connection change, "!" for an action fired / keys held.
+        self.raw_log = raw_log
         self.defaults = defaults or Defaults()
         self.profile_file = profile_file
         self.dry_run = dry_run
         self.history_limit = history_limit
-        self.link = Link(self.log)
+        self.link = Link(self.log, tap=raw_log)
         self.mode = None                  # "sim" | "serial" (set by attach_sim / start_serial)
         self.serial = None                # SerialLink when mode == "serial"
         self.device = None                # SimDevice when mode == "sim"
@@ -185,7 +191,7 @@ class EngineHost:
             try:
                 if kind == "line":
                     if self.raw_log is not None:
-                        self.raw_log(msg[1])          # --raw-log: exactly as received
+                        self.raw_log("<", msg[1])     # --raw-log: exactly as received
                     self.engine.handle_line(msg[1])
                 elif kind == "link":
                     self._on_link(msg[1], msg[2])
@@ -254,11 +260,15 @@ class EngineHost:
         return EngineView(self)
 
     def _set_connection(self, **fields):
-        before = (self.connection["status"], self.connection["fw"])
+        watched = ("status", "fw", "reason")      # what the terminal and raw log are told about
+        before = tuple(self.connection[k] for k in watched)
         self.connection.update(fields)
         self.bus.publish(dict(self.connection, type="connection"))
-        if self.announce is not None and (self.connection["status"], self.connection["fw"]) != before:
-            self.announce(self.describe_connection())
+        if tuple(self.connection[k] for k in watched) != before:
+            if self.announce is not None:
+                self.announce(self.describe_connection())
+            if self.raw_log is not None:
+                self.raw_log("#", self.describe_connection())
 
     def describe_connection(self):
         c = self.connection
@@ -320,9 +330,13 @@ class EngineHost:
         self.bus.publish({"type": "action", "text": action.describe(), "slot": slot,
                           "control": control, "latency_ms": round(latency * 1000, 2),
                           "time": time.time()})
+        if self.raw_log is not None:
+            self.raw_log("!", action.describe())
 
     def _on_keys_changed(self, keys):
         self.bus.publish({"type": "keys_held", "keys": list(keys)})
+        if self.raw_log is not None:
+            self.raw_log("!", f"keys held: {', '.join(keys) or 'none'}")
 
 
 class EngineView:

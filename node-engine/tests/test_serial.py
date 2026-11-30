@@ -113,7 +113,7 @@ def test_unplugging_raises_serial_lost():
 
 
 def test_opening_a_missing_port_raises_serial_lost():
-    with pytest.raises(SerialLost, match="can't open"):
+    with pytest.raises(SerialLost, match="doesn't exist"):
         SerialSource("/dev/does-not-exist-123" if sys.platform != "win32" else "COM250")
 
 
@@ -239,7 +239,7 @@ def test_auto_connects_only_to_a_single_likely_esp32(fake_ports):
         start_link(host, auto=True, list_ports=lambda: list(found))
         time.sleep(0.3)                                   # two candidates: don't guess
         c = connection(host)
-        assert c["status"] == "disconnected" and "no ESP32 found" in c["reason"]
+        assert c["status"] == "disconnected" and "found 2 boards" in c["reason"] and "--port FAKE1" in c["reason"]
         found.pop(1)                                      # now only one
         wait_for(lambda: connection(host)["status"] == "connected", what="connected")
         assert connection(host)["port"] == "FAKE1"

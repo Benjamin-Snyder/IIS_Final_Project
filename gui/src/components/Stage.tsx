@@ -113,10 +113,12 @@ export function Stage({ grid, view, catalog, profile, profileError, selected, pa
           <h1 className="text-lg font-semibold text-fg-1">Grid</h1>
           <span className="text-sm text-fg-2">{headerMeta(grid, loading)}</span>
         </div>
-        <div role="status" className="mt-2 flex h-5 items-center gap-2 text-sm">
+        <div role="status" className="mt-2 flex min-h-5 max-w-3xl items-start gap-2 text-sm">
           {notice && (
             <>
-              <span className={`size-2 shrink-0 rounded-full ${TONE_DOT[notice.tone]}`} />
+              <span className="flex h-5 shrink-0 items-center">
+                <span className={`size-2 rounded-full ${TONE_DOT[notice.tone]}`} />
+              </span>
               <span className="text-fg-1">{notice.text}</span>
             </>
           )}

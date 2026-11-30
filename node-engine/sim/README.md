@@ -494,7 +494,10 @@ The engine's own tests are listed in node-engine/README.md.
 
 ## 10. When real hardware arrives
 
-Search the code for `HARDWARE:` comments. The main job is adding a SerialSource
-in `engine/source.py`, with the same read_line / send_line methods. The engine
-stub doesn't change. Settings in `sim/config.py` marked HARDWARE: must match
+The real grid already works through the same engine: `python -m app` (no
+`--sim`) reads it over USB serial (`engine/serial_source.py`,
+`server/serial_link.py`). The step-by-step first hardware test is in
+[HANDOFF.md](../../HANDOFF.md#4-first-hardware-test). Search the code for
+`HARDWARE:` comments for the places where real hardware behaves differently
+from the simulator; settings in `sim/config.py` marked HARDWARE: must match
 what the firmware does.

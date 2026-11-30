@@ -33,7 +33,7 @@ export function TopBar({ grid, view }: { grid: GridState; view: ConnectionView }
       <ConnectionStatus view={view} port={grid.connection.port} />
       <span className="h-5 w-px bg-border" />
       <PanicButton disabled={!online} />
-      <Button variant="ghost" icon disabled aria-label="Settings" title="Settings arrive in a later step">
+      <Button variant="ghost" icon disabled aria-label="Settings" title="Settings aren't available yet (see HANDOFF.md)">
         <Icon icon={Settings} />
       </Button>
     </header>

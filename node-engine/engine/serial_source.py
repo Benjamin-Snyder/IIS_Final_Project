@@ -15,6 +15,8 @@ and send_line(line). pyserial is imported lazily so nothing else needs it.
 #     every key, reports "disconnected", and keeps retrying.
 """
 
+import os
+
 from engine.log import PC_TO_GRID
 from engine.source import EventSource
 
@@ -39,19 +41,40 @@ class SerialLost(Exception):
     """The port went away (cable unplugged, board reset hard, ...)."""
 
 
+def explain_open_error(port, error):
+    """Why a port wouldn't open, in words that say what to do next."""
+    text = str(error)
+    low = text.lower()
+    if "busy" in low or "access is denied" in low or "exclusively lock" in low:
+        # macOS/Linux: "Resource busy"; Windows: "Access is denied" (almost
+        # always another program holding the port).
+        return (f"{port} is in use by another program. Close the Arduino Serial Monitor "
+                "(or PlatformIO's monitor, or another copy of this app); it reconnects by itself")
+    if isinstance(error, FileNotFoundError) or "no such file" in low or "cannot find the file" in low:
+        return f"{port} doesn't exist (unplugged, or the wrong name?)"
+    if "permission denied" in low:
+        return (f"no permission to open {port}. On Linux, run `sudo usermod -aG dialout $USER`, "
+                "then log out and back in")
+    return f"can't open {port}: {text}"
+
+
 class SerialSource(EventSource):
     def __init__(self, port, log=None, baud=BAUD, timeout=0.05, serial_cls=None):
-        if serial_cls is None:
-            import serial
-            serial_cls = serial.Serial
         self.port = port
         self.log = log
         self._buf = bytearray()
+        real = serial_cls is None
+        if real:
+            import serial
+            serial_cls = serial.Serial
+        # On macOS/Linux, lock the port so a second copy of this app gets a
+        # clear "in use" error instead of silently sharing (and splitting) the lines.
+        extra = {"exclusive": True} if real and os.name != "nt" else {}
         try:
             # HARDWARE: may reset the ESP32 (see the module docstring).
-            self._ser = serial_cls(port, baud, timeout=timeout)
+            self._ser = serial_cls(port, baud, timeout=timeout, **extra)
         except Exception as e:                     # noqa: BLE001 - report any open failure the same way
-            raise SerialLost(f"can't open {port}: {e}") from None
+            raise SerialLost(explain_open_error(port, e)) from None
 
     def read_line(self, timeout=0.0):
         """Next full line (without "\\n" / "\\r"), or None if none arrived in
@@ -99,8 +122,15 @@ class SerialSource(EventSource):
             pass
 
 
+def _not_a_board(device, description):
+    """Ports every computer has that are never the grid (Bluetooth, macOS's debug console)."""
+    text = f"{device} {description}".lower()
+    return "bluetooth" in text or "debug-console" in text
+
+
 def list_serial_ports():
-    """Every serial port, with `likely_esp32` set for known ESP32 USB chips."""
+    """Every serial port, with `likely_esp32` set for known ESP32 USB chips and
+    `not_a_board` for ports that are never the grid."""
     from serial.tools import list_ports
     ports = []
     for p in list_ports.comports():
@@ -111,6 +141,7 @@ def list_serial_ports():
             "vid": p.vid, "pid": p.pid,
             "chip": chip or "",
             "likely_esp32": chip is not None,
+            "not_a_board": chip is None and _not_a_board(p.device, p.description or ""),
         })
     return sorted(ports, key=lambda p: (not p["likely_esp32"], p["device"]))
 

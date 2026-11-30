@@ -96,7 +96,7 @@ def play(session, lines):
 
 def scenario_lines(name):
     # `status` waits up to 1 s for the queue to drain, which would distort the timing.
-    return [l for l in (SCENARIOS / name).read_text().splitlines() if l.strip() != "status"]
+    return [l for l in (SCENARIOS / name).read_text(encoding="utf-8").splitlines() if l.strip() != "status"]
 
 
 def run(lines, profile, cost, realtime):

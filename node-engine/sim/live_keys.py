@@ -50,7 +50,7 @@ class LiveKeys:
 def load_live_keys(path=None):
     path = Path(path) if path else DEFAULT_PATH
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise LiveKeysError(f"{path}: can't read ({e.strerror})") from None
     except ValueError as e:

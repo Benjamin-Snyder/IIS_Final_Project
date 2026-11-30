@@ -68,29 +68,47 @@ class SerialLink:
             self.host.post_link(status, info)
 
     def _scan(self):
-        """The device of the single likely ESP32, or None (none, or several)."""
+        """(device of the single likely ESP32, None) or (None, why not)."""
         try:
-            likely = [p for p in self._list() if p["likely_esp32"]]
-        except Exception:                 # noqa: BLE001 - a broken port list is "no board"
-            return None
-        return likely[0]["device"] if len(likely) == 1 else None
+            ports = self._list()
+        except Exception as e:            # noqa: BLE001 - a broken port list is "no board"
+            return None, f"no ESP32 found yet: couldn't list serial ports ({e})"
+        likely = [p["device"] for p in ports if p["likely_esp32"]]
+        if len(likely) == 1:
+            return likely[0], None
+        if len(likely) > 1:
+            return None, (f"found {len(likely)} boards that look like an ESP32 ({', '.join(likely)}). "
+                          f"Unplug the extra one, or restart with --port {likely[0]}")
+        others = [p["device"] for p in ports if not p.get("not_a_board")]
+        if others:
+            return None, ("no ESP32 found yet. Plug it in with a USB data cable (some cables only "
+                          f"charge). If it IS plugged in, it may be one of: {', '.join(others)}; "
+                          "restart with --port NAME")
+        return None, ("no ESP32 found yet: no USB serial device is plugged in. Plug it in with a USB "
+                      "data cable (some cables only charge); on Windows you may need the CP210x or "
+                      "CH340 driver")
 
     def _run(self):
         lost_before = False
         while not self._stop.is_set():
             port = self.port
             if port is None:
-                port = self._scan() if self.auto else None
+                port, reason = self._scan() if self.auto else (None, "no port chosen")
                 if port is None:
-                    reason = ("no ESP32 found yet: plug one in, or pick a port" if self.auto
-                              else "no port chosen")
                     self._status("reconnecting" if lost_before else "disconnected", port=None, reason=reason)
                     self._stop.wait(self.scan_s)
                     continue
             try:
                 src = self._open(port)
             except SerialLost as e:
-                self._status("reconnecting" if lost_before else "disconnected", port=port, reason=str(e))
+                reason = str(e)
+                if "doesn't exist" in reason:
+                    try:
+                        names = [p["device"] for p in self._list()]
+                    except Exception:     # noqa: BLE001
+                        names = []
+                    reason += f". Ports seen now: {', '.join(names) or 'none'}"
+                self._status("reconnecting" if lost_before else "disconnected", port=port, reason=reason)
                 self._stop.wait(self.retry_s)
                 continue
             self.source, self.current_port = src, port

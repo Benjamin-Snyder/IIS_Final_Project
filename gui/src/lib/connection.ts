@@ -61,7 +61,9 @@ export function connectionView(s: GridState): ConnectionView {
         banner:
           Object.keys(s.nodes).length > 0
             ? "No grid connected. Showing the last known layout."
-            : `No grid connected${c.reason ? `: ${c.reason}` : ""}. Plug in the ESP32, or pick a port in Settings.`,
+            : c.reason
+              ? `No grid connected: ${c.reason}.`
+              : "No grid connected. Plug in the ESP32, or restart with --port.",
       };
   }
 }

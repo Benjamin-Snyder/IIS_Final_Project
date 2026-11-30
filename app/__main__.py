@@ -13,7 +13,8 @@ Run from the repo root with node-engine's virtual environment:
     --profiles-dir DIR where profiles and settings.json live (default: ~/.modular-grid)
     --http-port N      local web port (default 8737)
     --no-browser       don't open the browser
-    --raw-log          print every line from the grid exactly as received
+    --raw-log [FILE]   log every line to/from the grid, timestamped: in this
+                       terminal, or appended to FILE (e.g. logs/session.txt)
     --dev              also accept the Vite dev server (localhost:5173); GUI development only
 
 Ctrl+C (or `quit` at the sim prompt) stops everything and releases every key.
@@ -39,6 +40,45 @@ if str(NODE_ENGINE) not in sys.path:
     sys.path.insert(0, str(NODE_ENGINE))
 
 
+MIN_PYTHON = (3, 11)
+
+
+def check_python():
+    """Fail early, in words, on a Python that's too old (instead of a syntax error)."""
+    if sys.version_info < MIN_PYTHON:
+        need = ".".join(map(str, MIN_PYTHON))
+        print(f"This app needs Python {need} or newer; this is {sys.version.split()[0]} "
+              f"({sys.executable}). See HANDOFF.md, \"Setup\".", file=sys.stderr)
+        raise SystemExit(2)
+
+
+class RawLog:
+    """--raw-log: every line to and from the grid, timestamped, exactly as sent.
+    "<" = from the grid, ">" = to the grid, "#" = connection change, "!" = an
+    action fired or the set of held keys changed. With a
+    FILE it's appended there (folders are created), so it can be sent to
+    whoever is debugging."""
+
+    def __init__(self, target, argv):
+        self._lock = threading.Lock()
+        self.path = None if target == "-" else Path(target)
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._file = open(self.path, "a", encoding="utf-8", buffering=1)
+            import platform
+            self._file.write(f"\n# ---- {datetime.now().isoformat(timespec='seconds')}  python -m app "
+                             f"{' '.join(argv)}  ({platform.platform()}, Python {platform.python_version()})\n")
+
+    def __call__(self, direction, text):
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+        line = f"{stamp} {direction} {text}"
+        with self._lock:
+            if self.path is None:
+                print(f"[raw] {line}", flush=True)
+            else:
+                self._file.write(line + "\n")
+
+
 def parse_args(argv):
     p = argparse.ArgumentParser(prog="python -m app", description="Modular Grid: engine + GUI.")
     source = p.add_mutually_exclusive_group()
@@ -49,7 +89,9 @@ def parse_args(argv):
     p.add_argument("--profiles-dir", help="folder for profiles and settings.json (default ~/.modular-grid)")
     p.add_argument("--http-port", type=int, default=8737, help="local web port (default 8737)")
     p.add_argument("--no-browser", action="store_true", help="don't open the browser")
-    p.add_argument("--raw-log", action="store_true", help="print every incoming line exactly as received")
+    p.add_argument("--raw-log", nargs="?", const="-", metavar="FILE",
+                   help="log every line to/from the grid with timestamps: to this terminal, "
+                        "or appended to FILE (e.g. logs/session.txt)")
     p.add_argument("--dev", action="store_true",
                    help="also accept requests from the Vite dev server (GUI development only)")
     return p.parse_args(argv)
@@ -60,6 +102,11 @@ def say(text):
 
 
 def main(argv=None):
+    check_python()
+    # Never crash on a character the console can't show (Windows consoles, pipes).
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     args = parse_args(argv)
 
     import uvicorn
@@ -99,15 +146,14 @@ def main(argv=None):
     store.update_settings(active_profile=file)
 
     dry_run = args.dry_run or bool(settings.get("dry_run"))
+    warning = None
     if not dry_run:
         from engine.keyboard import accessibility_warning
-        warning = accessibility_warning()
-        if warning:
-            print(f"WARNING: {warning}", file=sys.stderr)
+        warning = accessibility_warning()       # printed after the banner, where it's seen
 
     # ---- engine ---------------------------------------------------------------
     log = Log(echo=args.sim, max_records=HISTORY_LIMIT)
-    raw = (lambda line: print(f"[raw] {line}", flush=True)) if args.raw_log else None
+    raw = RawLog(args.raw_log, argv if argv is not None else sys.argv[1:]) if args.raw_log else None
     host = EngineHost(profile, file, defaults=defaults, dry_run=dry_run, log=log, raw_log=raw)
     if not args.sim:
         host.announce = say               # connection changes go to the terminal
@@ -119,11 +165,13 @@ def main(argv=None):
         from server.sim_device import DeviceSession, SimDevice
         session = DeviceSession(SimDevice(host))
         session.pump()
-    elif args.port:
-        host.start_serial(args.port)
-    else:
-        saved = settings.get("serial_port")
-        host.start_serial(saved, auto=saved is None)
+
+    def start_serial():                   # after the banner, so its messages come after it
+        if args.port:
+            host.start_serial(args.port)
+        elif not args.sim:
+            saved = settings.get("serial_port")
+            host.start_serial(saved, auto=saved is None)
 
     # ---- web server (background thread; the main thread is the prompt) ---------
     app = create_app(host, store, port=args.http_port, static_dir=GUI_DIR, allow_dev_origins=args.dev)
@@ -151,11 +199,16 @@ def main(argv=None):
           f"  output:   {'DRY-RUN (no keys are pressed)' if dry_run else 'REAL KEYS'}\n"
           f"  grid:     {where}\n"
           f"  profiles and settings: {store.dir}\n"
-          f"  Ctrl+C{' or quit' if args.sim else ''} to stop (every key is released)\n", flush=True)
-    if not args.no_browser:
-        webbrowser.open(url)
-
-    try:
+          + (f"  raw log:  {raw.path.resolve() if raw.path else 'this terminal'}\n" if raw else "")
+          + f"  Ctrl+C{' or quit' if args.sim else ''} to stop (every key is released)\n", flush=True)
+    try:                                  # (Ctrl+C from here on still releases every key)
+        if not args.sim and not args.port:
+            _print_ports()
+        if warning:
+            print(f"WARNING: {warning}\n", file=sys.stderr, flush=True)
+        start_serial()
+        if not args.no_browser:
+            webbrowser.open(url)
         if session is not None:
             _prompt(session)
         else:
@@ -168,6 +221,25 @@ def main(argv=None):
         web.join(5)
         host.stop()                       # SAFETY PATH: close the port, release every key
     return 0
+
+
+def _print_ports():
+    """Auto-detect mode: show what's plugged in, so a wrong guess is easy to fix with --port."""
+    try:
+        from engine.serial_source import list_serial_ports
+        ports = list_serial_ports()
+    except Exception as e:                 # noqa: BLE001 - only a hint
+        print(f"  (couldn't list serial ports: {e})\n", flush=True)
+        return
+    if not [p for p in ports if not p["not_a_board"]]:
+        print("  serial ports: no USB serial device. Plug the ESP32 in with a USB data cable.\n", flush=True)
+        return
+    print("  serial ports:", flush=True)
+    for p in ports:
+        tag = (f"looks like an ESP32 ({p['chip']})" if p["likely_esp32"]
+               else "not the grid" if p["not_a_board"] else p["description"] or "unknown device")
+        print(f"    {p['device']:<28} {tag}", flush=True)
+    print(flush=True)
 
 
 def _prompt(session):

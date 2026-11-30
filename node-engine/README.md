@@ -492,7 +492,8 @@ node-engine never depends on gui/.
     node-engine/.venv/bin/python -m app --sim           # fake grid; sim prompt in this terminal
     node-engine/.venv/bin/python -m app --port COM3     # real grid on that port
     node-engine/.venv/bin/python -m app                 # real grid, auto-detected
-    #   --dry-run  --profile FILE  --profiles-dir DIR  --http-port 8737  --no-browser  --raw-log  --dev
+    #   --dry-run  --profile FILE  --profiles-dir DIR  --http-port 8737  --no-browser  --raw-log [FILE]  --dev
+    # (all of them are explained in HANDOFF.md at the repo root)
 
 It serves the API (and the built GUI) on `http://127.0.0.1:8737`. Every
 endpoint is listed, with a "try it" form, at `/api/docs`.
@@ -553,9 +554,10 @@ the repo:
 
 - On first run it's created and seeded with a copy of `profiles/default.json`.
 - `--profiles-dir DIR` uses another folder.
-- The path is printed at startup and shown in the GUI's Settings panel.
-- `settings.json` holds the active profile, dry-run, your engine-default
-  overrides, and the last serial port.
+- The path is printed at startup. (There's no Settings screen in the GUI yet.)
+- `settings.json` holds the active profile, `dry_run`, your engine-default
+  overrides (`defaults`), and `serial_port` (a fixed port to use instead of
+  auto-detecting; `--port` overrides it).
 
 ### REST API (`/api/...`)
 

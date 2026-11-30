@@ -75,6 +75,9 @@ _autosave-*
 profiles/settings.json
 profiles/settings.json.bad
 
+# ---- Raw logs (python -m app --raw-log logs/session.txt) ----
+logs/
+
 # ---- GUI test output ----
 gui/test-results/
 gui/playwright-report/
