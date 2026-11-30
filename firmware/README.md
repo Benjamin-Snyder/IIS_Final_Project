@@ -35,8 +35,9 @@ ESP32 firmware for the base grid.
    - Type `{"t":"get_state"}` and press Enter: a `state` line comes back.
    - **Then close the Serial Monitor.** Only one program can use the port at
      a time, and the app needs it.
-6. Run the app (see [HANDOFF.md](../HANDOFF.md), "First hardware test",
-   step 1), with **`--dry-run`**.
+6. Run the app with **`--dry-run`** (see [HANDOFF.md](../HANDOFF.md)).
+   The status should say **Connected**, and the four fake nodes appear and
+   move.
    - With the example profile, the fake movement would otherwise hold
      W/A/S/D and Space on your computer.
 

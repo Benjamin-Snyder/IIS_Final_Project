@@ -497,7 +497,7 @@ The engine's own tests are listed in node-engine/README.md.
 The real grid already works through the same engine: `python -m app` (no
 `--sim`) reads it over USB serial (`engine/serial_source.py`,
 `server/serial_link.py`). The step-by-step first hardware test is in
-[HANDOFF.md](../../HANDOFF.md#4-first-hardware-test). Search the code for
+[HANDOFF.md](../../HANDOFF.md). Search the code for
 `HARDWARE:` comments for the places where real hardware behaves differently
 from the simulator; settings in `sim/config.py` marked HARDWARE: must match
 what the firmware does.

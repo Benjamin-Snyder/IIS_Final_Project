@@ -42,7 +42,7 @@ the first hardware test.
 **Not done yet:**
 - The real node firmware (`firmware/src/`).
 - A Settings screen and profile manager in the GUI.
-- See [HANDOFF.md, "Known limitations"](HANDOFF.md#8-known-limitations).
+- See [HANDOFF.md](HANDOFF.md) for things to know.
 
 **Stretch goal:** MIDI output, alongside keyboard output.
 
