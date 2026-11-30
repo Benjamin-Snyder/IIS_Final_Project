@@ -1,0 +1,22 @@
+# A long session: thousands of events. Run with --fast. The engine should end
+# in sync with nothing held and no errors.
+
+add 0 buttons4
+add 1 knob 0
+add 2 joystick
+spam 0 1 500 0
+spam 0 0 300 0
+knob sweep 1 0 1 0.5
+knob sweep 1 1 0 0.5
+knob sweep 1 0 1 0.5
+knob sweep 1 1 0 0.5
+joy sweep 2 -1 -1 1 1 1
+joy sweep 2 1 1 -1 -1 1
+joy sweep 2 -1 -1 0 0 0.5
+spam 2 2 300 0
+noise 0.01 9
+rest 1 2
+rest 2 2
+noise off
+joy 2 0 0
+status

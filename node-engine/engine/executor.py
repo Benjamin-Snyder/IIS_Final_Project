@@ -11,6 +11,7 @@ Implementations:
 """
 
 import threading
+from collections import deque
 from abc import ABC, abstractmethod
 
 
@@ -31,8 +32,11 @@ class Executor(ABC):
 class FakeExecutor(Executor):
     """Records what it would have done, e.g. [("down","cmd"), ("up","cmd"), ("type","hi")]."""
 
-    def __init__(self):
-        self.events = []
+    def __init__(self, max_events=None):
+        """max_events=None keeps every event (tests). --dry-run passes a limit
+        so a long session can't grow memory; physically_down() is then only
+        reliable while fewer than max_events have happened."""
+        self.events = [] if max_events is None else deque(maxlen=max_events)
         self._lock = threading.Lock()
 
     def key_down(self, key):
@@ -71,10 +75,13 @@ class KeyTracker:
     Not thread-safe on its own; ActionRunner calls it under its lock.
     """
 
-    def __init__(self, executor, on_error=None):
+    def __init__(self, executor, on_error=None, on_change=None):
         self.executor = executor
         self.holders = {}               # key -> set of holder names, in press order
         self.on_error = on_error or (lambda msg: None)
+        # Called with the list of physically held keys whenever it changes
+        # (the server streams it to the GUI as "keys held by the engine").
+        self.on_change = on_change or (lambda keys: None)
 
     def down(self, key, holder):
         holders = self.holders.setdefault(key, set())
@@ -82,6 +89,7 @@ class KeyTracker:
         holders.add(holder)
         if first:
             self.executor.key_down(key)
+            self.on_change(list(self.holders))
 
     def up(self, key, holder):
         holders = self.holders.get(key)
@@ -91,6 +99,7 @@ class KeyTracker:
         if not holders:
             del self.holders[key]
             self.executor.key_up(key)
+            self.on_change(list(self.holders))
 
     def release_holder(self, holder):
         """Drop `holder` from every key it holds (newest first)."""
@@ -107,9 +116,12 @@ class KeyTracker:
         same order a person would let go). One failing key_up must not stop
         the others, so each is tried separately.
         """
+        had_keys = bool(self.holders)
         for key in list(self.holders)[::-1]:
             try:
                 self.executor.key_up(key)
             except Exception as e:  # noqa: BLE001 - keep releasing the rest
                 self.on_error(f"failed to release {key!r}: {e}")
         self.holders.clear()
+        if had_keys:
+            self.on_change([])

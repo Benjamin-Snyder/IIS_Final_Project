@@ -1,8 +1,14 @@
 """Side-by-side grid view: simulator state vs engine state, per slot."""
 
-from protocol.catalog import NODE_TYPES
+from protocol.catalog import BINARY_WORDS, KIND_UNITS, NO_DETECTION, NODE_TYPES
 
-COL = 44
+COL = 56
+
+
+def _number(kind, v):
+    if kind in NO_DETECTION and v >= NO_DETECTION[kind]:
+        return "no hand"
+    return f"{v:.3f}{KIND_UNITS.get(kind, '')}"
 
 
 def _describe(node_name, values, physical=None):
@@ -15,11 +21,13 @@ def _describe(node_name, values, physical=None):
             parts.append(f"{c.label}={v}")
             if v == 1:
                 held.append(c.label)
+        elif c.kind in BINARY_WORDS:                     # switch: on / off
+            parts.append(f"{c.label}={BINARY_WORDS[c.kind][v]}")
         else:
-            text = f"{c.label}={v:.3f}"
+            text = f"{c.label}={_number(c.kind, v)}"
             # Show unsent physical position.
             if physical is not None and physical[i] != v:
-                text += f"[{physical[i]:.3f}]"
+                text += f"[{_number(c.kind, physical[i])}]"
             parts.append(text)
     text = f"{node_name}  " + " ".join(parts)
     if held:

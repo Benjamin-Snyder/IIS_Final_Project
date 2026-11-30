@@ -1,0 +1,1123 @@
+{
+ "node_types": [
+  {
+   "name": "buttons4",
+   "display": "Buttons",
+   "controls": [
+    {
+     "index": 0,
+     "label": "triangle",
+     "display": "Triangle",
+     "symbol": "△",
+     "kind": "button"
+    },
+    {
+     "index": 1,
+     "label": "circle",
+     "display": "Circle",
+     "symbol": "○",
+     "kind": "button"
+    },
+    {
+     "index": 2,
+     "label": "cross",
+     "display": "Cross",
+     "symbol": "✕",
+     "kind": "button"
+    },
+    {
+     "index": 3,
+     "label": "square",
+     "display": "Square",
+     "symbol": "□",
+     "kind": "button"
+    }
+   ]
+  },
+  {
+   "name": "joystick",
+   "display": "Joystick",
+   "controls": [
+    {
+     "index": 0,
+     "label": "x",
+     "display": "X axis",
+     "symbol": "",
+     "kind": "axis"
+    },
+    {
+     "index": 1,
+     "label": "y",
+     "display": "Y axis",
+     "symbol": "",
+     "kind": "axis"
+    },
+    {
+     "index": 2,
+     "label": "click",
+     "display": "Click",
+     "symbol": "",
+     "kind": "button"
+    }
+   ]
+  },
+  {
+   "name": "switch",
+   "display": "Switch",
+   "controls": [
+    {
+     "index": 0,
+     "label": "switch",
+     "display": "Switch",
+     "symbol": "",
+     "kind": "switch"
+    }
+   ]
+  },
+  {
+   "name": "ultrasonic",
+   "display": "Ultrasonic",
+   "controls": [
+    {
+     "index": 0,
+     "label": "distance",
+     "display": "Distance",
+     "symbol": "",
+     "kind": "distance"
+    }
+   ]
+  },
+  {
+   "name": "knob",
+   "display": "Knob",
+   "controls": [
+    {
+     "index": 0,
+     "label": "knob",
+     "display": "Knob",
+     "symbol": "",
+     "kind": "knob"
+    }
+   ]
+  }
+ ],
+ "kinds": {
+  "button": {
+   "range": [
+    0,
+    1
+   ],
+   "binary": true,
+   "words": [
+    "released",
+    "pressed"
+   ],
+   "unit": "",
+   "threshold": null,
+   "endpoints": [],
+   "no_detection": null,
+   "mapping": {
+    "shape": "action",
+    "actions": [
+     "tap",
+     "hold",
+     "type",
+     "macro"
+    ]
+   }
+  },
+  "switch": {
+   "range": [
+    0,
+    1
+   ],
+   "binary": true,
+   "words": [
+    "off",
+    "on"
+   ],
+   "unit": "",
+   "threshold": null,
+   "endpoints": [],
+   "no_detection": null,
+   "mapping": {
+    "shape": "on_off",
+    "on": {
+     "actions": [
+      "tap",
+      "hold",
+      "type",
+      "macro"
+     ],
+     "hold_means": "the keys stay down while the switch is on"
+    },
+    "off": {
+     "actions": [
+      "tap",
+      "type",
+      "macro"
+     ]
+    },
+    "rules": [
+     "either may be empty, but not both",
+     "\"off\" must be empty when \"on\" is a hold"
+    ]
+   }
+  },
+  "knob": {
+   "range": [
+    0.0,
+    1.0
+   ],
+   "binary": false,
+   "words": [],
+   "unit": "",
+   "threshold": 0.01,
+   "endpoints": [
+    0.0,
+    1.0
+   ],
+   "no_detection": null,
+   "mapping": {
+    "shape": "modes",
+    "unit": "",
+    "modes": {
+     "steps": {
+      "increase": "clockwise",
+      "decrease": "counterclockwise",
+      "actions": [
+       "tap",
+       "type",
+       "macro"
+      ],
+      "settings": {
+       "step": {
+        "default": 0.05,
+        "min": 0.0,
+        "max": 1.0,
+        "min_exclusive": true,
+        "unit": "",
+        "note": ""
+       },
+       "reverse_hysteresis": {
+        "default": 0.015,
+        "min": 0.0,
+        "max": 1.0,
+        "min_exclusive": false,
+        "unit": "",
+        "note": ""
+       },
+       "max_pending": {
+        "default": null,
+        "min": 1,
+        "note": "null = unlimited"
+       }
+      },
+      "no_detection_fires_nothing": false
+     },
+     "zones": {
+      "boundaries": "equal",
+      "actions": [
+       "tap",
+       "type",
+       "macro"
+      ],
+      "null_means": "this zone does nothing",
+      "hold_means": null,
+      "settings": {
+       "hysteresis": {
+        "default": 0.035,
+        "min": 0.0,
+        "max": 0.5,
+        "min_exclusive": false,
+        "unit": "",
+        "note": "at most half the narrowest zone; left out = the default, but at most a quarter of the narrowest zone"
+       }
+      }
+     }
+    }
+   }
+  },
+  "axis": {
+   "range": [
+    -1.0,
+    1.0
+   ],
+   "binary": false,
+   "words": [],
+   "unit": "",
+   "threshold": 0.01,
+   "endpoints": [
+    -1.0,
+    0.0,
+    1.0
+   ],
+   "no_detection": null,
+   "mapping": {
+    "shape": "directions",
+    "directions": {
+     "x": [
+      "left",
+      "right"
+     ],
+     "y": [
+      "up",
+      "down"
+     ]
+    },
+    "actions": [
+     "tap",
+     "hold",
+     "type",
+     "macro"
+    ],
+    "settings": {
+     "deadzone": {
+      "default": 0.3,
+      "min": 0.0,
+      "max": 1.0,
+      "min_exclusive": true,
+      "unit": "",
+      "note": ""
+     },
+     "deactivate_at": {
+      "default": 0.2,
+      "min": 0.0,
+      "max": 1.0,
+      "min_exclusive": false,
+      "unit": "",
+      "note": "must be lower than deadzone"
+     }
+    }
+   }
+  },
+  "distance": {
+   "range": [
+    2.0,
+    400.0
+   ],
+   "binary": false,
+   "words": [],
+   "unit": "cm",
+   "threshold": 0.5,
+   "endpoints": [
+    2.0,
+    400.0
+   ],
+   "no_detection": 400.0,
+   "mapping": {
+    "shape": "modes",
+    "unit": "cm",
+    "modes": {
+     "steps": {
+      "increase": "farther",
+      "decrease": "closer",
+      "actions": [
+       "tap",
+       "type",
+       "macro"
+      ],
+      "settings": {
+       "step": {
+        "default": 5.0,
+        "min": 0.0,
+        "max": 398.0,
+        "min_exclusive": true,
+        "unit": "cm",
+        "note": ""
+       },
+       "reverse_hysteresis": {
+        "default": 1.0,
+        "min": 0.0,
+        "max": 398.0,
+        "min_exclusive": false,
+        "unit": "cm",
+        "note": ""
+       },
+       "max_pending": {
+        "default": null,
+        "min": 1,
+        "note": "null = unlimited"
+       }
+      },
+      "no_detection_fires_nothing": true
+     },
+     "zones": {
+      "boundaries": "custom",
+      "actions": [
+       "tap",
+       "hold",
+       "type",
+       "macro"
+      ],
+      "null_means": "this zone does nothing",
+      "hold_means": "the keys stay down while the value is in that zone",
+      "settings": {
+       "hysteresis": {
+        "default": 1.0,
+        "min": 0.0,
+        "max": 199.0,
+        "min_exclusive": false,
+        "unit": "cm",
+        "note": "at most half the narrowest zone; left out = the default, but at most a quarter of the narrowest zone"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "actions": {
+  "types": [
+   {
+    "type": "tap",
+    "fields": [
+     "keys"
+    ]
+   },
+   {
+    "type": "hold",
+    "fields": [
+     "keys"
+    ]
+   },
+   {
+    "type": "type",
+    "fields": [
+     "text"
+    ]
+   },
+   {
+    "type": "macro",
+    "fields": [
+     "steps"
+    ]
+   }
+  ],
+  "macro_steps": [
+   "tap",
+   "down",
+   "up",
+   "text",
+   "delay_ms"
+  ],
+  "max_delay_ms": 60000,
+  "rules": [
+   "every key a macro puts down must be released with an up step"
+  ]
+ },
+ "keys": {
+  "groups": [
+   {
+    "name": "Modifiers",
+    "keys": [
+     {
+      "name": "cmd",
+      "label": "⌘",
+      "title": "Command (⌘ on a Mac, Windows key on a PC)"
+     },
+     {
+      "name": "ctrl",
+      "label": "⌃",
+      "title": "Control"
+     },
+     {
+      "name": "alt",
+      "label": "⌥",
+      "title": "Option / Alt"
+     },
+     {
+      "name": "shift",
+      "label": "⇧",
+      "title": "Shift"
+     }
+    ]
+   },
+   {
+    "name": "Letters",
+    "keys": [
+     {
+      "name": "a",
+      "label": "A",
+      "title": ""
+     },
+     {
+      "name": "b",
+      "label": "B",
+      "title": ""
+     },
+     {
+      "name": "c",
+      "label": "C",
+      "title": ""
+     },
+     {
+      "name": "d",
+      "label": "D",
+      "title": ""
+     },
+     {
+      "name": "e",
+      "label": "E",
+      "title": ""
+     },
+     {
+      "name": "f",
+      "label": "F",
+      "title": ""
+     },
+     {
+      "name": "g",
+      "label": "G",
+      "title": ""
+     },
+     {
+      "name": "h",
+      "label": "H",
+      "title": ""
+     },
+     {
+      "name": "i",
+      "label": "I",
+      "title": ""
+     },
+     {
+      "name": "j",
+      "label": "J",
+      "title": ""
+     },
+     {
+      "name": "k",
+      "label": "K",
+      "title": ""
+     },
+     {
+      "name": "l",
+      "label": "L",
+      "title": ""
+     },
+     {
+      "name": "m",
+      "label": "M",
+      "title": ""
+     },
+     {
+      "name": "n",
+      "label": "N",
+      "title": ""
+     },
+     {
+      "name": "o",
+      "label": "O",
+      "title": ""
+     },
+     {
+      "name": "p",
+      "label": "P",
+      "title": ""
+     },
+     {
+      "name": "q",
+      "label": "Q",
+      "title": ""
+     },
+     {
+      "name": "r",
+      "label": "R",
+      "title": ""
+     },
+     {
+      "name": "s",
+      "label": "S",
+      "title": ""
+     },
+     {
+      "name": "t",
+      "label": "T",
+      "title": ""
+     },
+     {
+      "name": "u",
+      "label": "U",
+      "title": ""
+     },
+     {
+      "name": "v",
+      "label": "V",
+      "title": ""
+     },
+     {
+      "name": "w",
+      "label": "W",
+      "title": ""
+     },
+     {
+      "name": "x",
+      "label": "X",
+      "title": ""
+     },
+     {
+      "name": "y",
+      "label": "Y",
+      "title": ""
+     },
+     {
+      "name": "z",
+      "label": "Z",
+      "title": ""
+     }
+    ]
+   },
+   {
+    "name": "Digits",
+    "keys": [
+     {
+      "name": "0",
+      "label": "0",
+      "title": ""
+     },
+     {
+      "name": "1",
+      "label": "1",
+      "title": ""
+     },
+     {
+      "name": "2",
+      "label": "2",
+      "title": ""
+     },
+     {
+      "name": "3",
+      "label": "3",
+      "title": ""
+     },
+     {
+      "name": "4",
+      "label": "4",
+      "title": ""
+     },
+     {
+      "name": "5",
+      "label": "5",
+      "title": ""
+     },
+     {
+      "name": "6",
+      "label": "6",
+      "title": ""
+     },
+     {
+      "name": "7",
+      "label": "7",
+      "title": ""
+     },
+     {
+      "name": "8",
+      "label": "8",
+      "title": ""
+     },
+     {
+      "name": "9",
+      "label": "9",
+      "title": ""
+     }
+    ]
+   },
+   {
+    "name": "Function",
+    "keys": [
+     {
+      "name": "f1",
+      "label": "f1",
+      "title": ""
+     },
+     {
+      "name": "f2",
+      "label": "f2",
+      "title": ""
+     },
+     {
+      "name": "f3",
+      "label": "f3",
+      "title": ""
+     },
+     {
+      "name": "f4",
+      "label": "f4",
+      "title": ""
+     },
+     {
+      "name": "f5",
+      "label": "f5",
+      "title": ""
+     },
+     {
+      "name": "f6",
+      "label": "f6",
+      "title": ""
+     },
+     {
+      "name": "f7",
+      "label": "f7",
+      "title": ""
+     },
+     {
+      "name": "f8",
+      "label": "f8",
+      "title": ""
+     },
+     {
+      "name": "f9",
+      "label": "f9",
+      "title": ""
+     },
+     {
+      "name": "f10",
+      "label": "f10",
+      "title": ""
+     },
+     {
+      "name": "f11",
+      "label": "f11",
+      "title": ""
+     },
+     {
+      "name": "f12",
+      "label": "f12",
+      "title": ""
+     },
+     {
+      "name": "f13",
+      "label": "f13",
+      "title": ""
+     },
+     {
+      "name": "f14",
+      "label": "f14",
+      "title": ""
+     },
+     {
+      "name": "f15",
+      "label": "f15",
+      "title": ""
+     },
+     {
+      "name": "f16",
+      "label": "f16",
+      "title": ""
+     },
+     {
+      "name": "f17",
+      "label": "f17",
+      "title": ""
+     },
+     {
+      "name": "f18",
+      "label": "f18",
+      "title": ""
+     },
+     {
+      "name": "f19",
+      "label": "f19",
+      "title": ""
+     },
+     {
+      "name": "f20",
+      "label": "f20",
+      "title": ""
+     }
+    ]
+   },
+   {
+    "name": "Navigation / editing",
+    "keys": [
+     {
+      "name": "space",
+      "label": "Space",
+      "title": ""
+     },
+     {
+      "name": "enter",
+      "label": "↵",
+      "title": ""
+     },
+     {
+      "name": "tab",
+      "label": "⇥",
+      "title": ""
+     },
+     {
+      "name": "esc",
+      "label": "esc",
+      "title": ""
+     },
+     {
+      "name": "backspace",
+      "label": "⌫",
+      "title": "Backspace (the Mac delete key)"
+     },
+     {
+      "name": "delete",
+      "label": "⌦",
+      "title": "Forward delete"
+     },
+     {
+      "name": "up",
+      "label": "↑",
+      "title": ""
+     },
+     {
+      "name": "down",
+      "label": "↓",
+      "title": ""
+     },
+     {
+      "name": "left",
+      "label": "←",
+      "title": ""
+     },
+     {
+      "name": "right",
+      "label": "→",
+      "title": ""
+     },
+     {
+      "name": "home",
+      "label": "Home",
+      "title": ""
+     },
+     {
+      "name": "end",
+      "label": "End",
+      "title": ""
+     },
+     {
+      "name": "pageup",
+      "label": "⇞",
+      "title": ""
+     },
+     {
+      "name": "pagedown",
+      "label": "⇟",
+      "title": ""
+     },
+     {
+      "name": "capslock",
+      "label": "⇪",
+      "title": ""
+     }
+    ]
+   },
+   {
+    "name": "Media",
+    "keys": [
+     {
+      "name": "volumeup",
+      "label": "Vol +",
+      "title": ""
+     },
+     {
+      "name": "volumedown",
+      "label": "Vol −",
+      "title": ""
+     },
+     {
+      "name": "mute",
+      "label": "Mute",
+      "title": ""
+     },
+     {
+      "name": "playpause",
+      "label": "Play/Pause",
+      "title": ""
+     },
+     {
+      "name": "nexttrack",
+      "label": "Next",
+      "title": ""
+     },
+     {
+      "name": "prevtrack",
+      "label": "Prev",
+      "title": ""
+     }
+    ]
+   },
+   {
+    "name": "Punctuation",
+    "keys": [
+     {
+      "name": "-",
+      "label": "-",
+      "title": ""
+     },
+     {
+      "name": "=",
+      "label": "=",
+      "title": ""
+     },
+     {
+      "name": "[",
+      "label": "[",
+      "title": ""
+     },
+     {
+      "name": "]",
+      "label": "]",
+      "title": ""
+     },
+     {
+      "name": ";",
+      "label": ";",
+      "title": ""
+     },
+     {
+      "name": "'",
+      "label": "'",
+      "title": ""
+     },
+     {
+      "name": ",",
+      "label": ",",
+      "title": ""
+     },
+     {
+      "name": ".",
+      "label": ".",
+      "title": ""
+     },
+     {
+      "name": "/",
+      "label": "/",
+      "title": ""
+     },
+     {
+      "name": "\\",
+      "label": "\\",
+      "title": ""
+     },
+     {
+      "name": "`",
+      "label": "`",
+      "title": ""
+     }
+    ]
+   }
+  ],
+  "all": [
+   "'",
+   ",",
+   "-",
+   ".",
+   "/",
+   "0",
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   ";",
+   "=",
+   "[",
+   "\\",
+   "]",
+   "`",
+   "a",
+   "alt",
+   "b",
+   "backspace",
+   "c",
+   "capslock",
+   "cmd",
+   "ctrl",
+   "d",
+   "delete",
+   "down",
+   "e",
+   "end",
+   "enter",
+   "esc",
+   "f",
+   "f1",
+   "f10",
+   "f11",
+   "f12",
+   "f13",
+   "f14",
+   "f15",
+   "f16",
+   "f17",
+   "f18",
+   "f19",
+   "f2",
+   "f20",
+   "f3",
+   "f4",
+   "f5",
+   "f6",
+   "f7",
+   "f8",
+   "f9",
+   "g",
+   "h",
+   "home",
+   "i",
+   "j",
+   "k",
+   "l",
+   "left",
+   "m",
+   "mute",
+   "n",
+   "nexttrack",
+   "o",
+   "p",
+   "pagedown",
+   "pageup",
+   "playpause",
+   "prevtrack",
+   "q",
+   "r",
+   "right",
+   "s",
+   "shift",
+   "space",
+   "t",
+   "tab",
+   "u",
+   "up",
+   "v",
+   "volumedown",
+   "volumeup",
+   "w",
+   "x",
+   "y",
+   "z"
+  ],
+  "separator": "+",
+  "browser_codes": {
+   "KeyA": "a",
+   "KeyB": "b",
+   "KeyC": "c",
+   "KeyD": "d",
+   "KeyE": "e",
+   "KeyF": "f",
+   "KeyG": "g",
+   "KeyH": "h",
+   "KeyI": "i",
+   "KeyJ": "j",
+   "KeyK": "k",
+   "KeyL": "l",
+   "KeyM": "m",
+   "KeyN": "n",
+   "KeyO": "o",
+   "KeyP": "p",
+   "KeyQ": "q",
+   "KeyR": "r",
+   "KeyS": "s",
+   "KeyT": "t",
+   "KeyU": "u",
+   "KeyV": "v",
+   "KeyW": "w",
+   "KeyX": "x",
+   "KeyY": "y",
+   "KeyZ": "z",
+   "Digit0": "0",
+   "Digit1": "1",
+   "Digit2": "2",
+   "Digit3": "3",
+   "Digit4": "4",
+   "Digit5": "5",
+   "Digit6": "6",
+   "Digit7": "7",
+   "Digit8": "8",
+   "Digit9": "9",
+   "F1": "f1",
+   "F2": "f2",
+   "F3": "f3",
+   "F4": "f4",
+   "F5": "f5",
+   "F6": "f6",
+   "F7": "f7",
+   "F8": "f8",
+   "F9": "f9",
+   "F10": "f10",
+   "F11": "f11",
+   "F12": "f12",
+   "F13": "f13",
+   "F14": "f14",
+   "F15": "f15",
+   "F16": "f16",
+   "F17": "f17",
+   "F18": "f18",
+   "F19": "f19",
+   "F20": "f20",
+   "MetaLeft": "cmd",
+   "MetaRight": "cmd",
+   "OSLeft": "cmd",
+   "OSRight": "cmd",
+   "ControlLeft": "ctrl",
+   "ControlRight": "ctrl",
+   "AltLeft": "alt",
+   "AltRight": "alt",
+   "ShiftLeft": "shift",
+   "ShiftRight": "shift",
+   "Space": "space",
+   "Enter": "enter",
+   "NumpadEnter": "enter",
+   "Tab": "tab",
+   "Escape": "esc",
+   "Backspace": "backspace",
+   "Delete": "delete",
+   "CapsLock": "capslock",
+   "ArrowUp": "up",
+   "ArrowDown": "down",
+   "ArrowLeft": "left",
+   "ArrowRight": "right",
+   "Home": "home",
+   "End": "end",
+   "PageUp": "pageup",
+   "PageDown": "pagedown",
+   "Minus": "-",
+   "Equal": "=",
+   "BracketLeft": "[",
+   "BracketRight": "]",
+   "Semicolon": ";",
+   "Quote": "'",
+   "Comma": ",",
+   "Period": ".",
+   "Slash": "/",
+   "Backslash": "\\",
+   "Backquote": "`",
+   "AudioVolumeUp": "volumeup",
+   "AudioVolumeDown": "volumedown",
+   "AudioVolumeMute": "mute",
+   "MediaPlayPause": "playpause",
+   "MediaTrackNext": "nexttrack",
+   "MediaTrackPrevious": "prevtrack"
+  },
+  "not_capturable": [
+   "capslock",
+   "mute",
+   "nexttrack",
+   "playpause",
+   "prevtrack",
+   "volumedown",
+   "volumeup"
+  ]
+ },
+ "defaults": {
+  "deadzone": 0.3,
+  "deactivate_at": 0.2,
+  "knob_step": 0.05,
+  "knob_reverse_hysteresis": 0.015,
+  "knob_zone_hysteresis": 0.035,
+  "distance_step": 5.0,
+  "distance_reverse_hysteresis": 1.0,
+  "distance_zone_hysteresis": 1.0
+ }
+}

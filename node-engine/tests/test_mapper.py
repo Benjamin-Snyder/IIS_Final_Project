@@ -99,8 +99,9 @@ def test_replacing_a_node_releases_its_holds():
 
 # ---- knob steps --------------------------------------------------------------
 
-def steps_profile(step=None, cw=None, ccw=None):
-    m = {"slot": 1, "node": "knob", "control": 0, "mode": "steps",
+def steps_profile(step=None, cw=None, ccw=None, rev=0.0):
+    # rev=0: these tests check step counting itself; reversal cost is tested separately.
+    m = {"slot": 1, "node": "knob", "control": 0, "mode": "steps", "reverse_hysteresis": rev,
          "clockwise": cw or tap("volumeup"), "counterclockwise": ccw or tap("volumedown")}
     if step:
         m["step"] = step
@@ -116,7 +117,7 @@ def test_knob_steps_both_directions():
 def test_knob_small_moves_accumulate_from_baseline():
     p = steps_profile()
     acts, st, _ = feed(p, added(1, "knob", [0.5]), knob(1, 0.52), knob(1, 0.54))
-    assert acts == [] and st.knob_baseline[(1, 0)] == 0.5   # baseline unchanged until a whole step
+    assert acts == [] and st.step_baseline[(1, 0)] == 0.5   # baseline unchanged until a whole step
     acts, _, _ = feed(p, knob(1, 0.55), state=st)
     assert acts == [VOL_UP]
 
@@ -125,7 +126,7 @@ def test_knob_fast_turn_fires_many_steps_and_carries_remainder():
     p = steps_profile()
     acts, st, _ = feed(p, added(1, "knob", [0.42]), knob(1, 0.75))
     assert acts == [VOL_UP] * 6
-    assert st.knob_baseline[(1, 0)] == pytest.approx(0.72)    # whole steps only
+    assert st.step_baseline[(1, 0)] == pytest.approx(0.72)    # whole steps only
     acts, _, _ = feed(p, knob(1, 0.77), state=st)             # 0.72 -> 0.77 = one more step
     assert acts == [VOL_UP]
     acts, _, _ = feed(p, added(1, "knob", [1.0]), knob(1, 0.0))
@@ -135,7 +136,7 @@ def test_knob_fast_turn_fires_many_steps_and_carries_remainder():
 def test_knob_baseline_on_add_is_not_movement():
     p = steps_profile()
     acts, st, _ = feed(p, added(1, "knob", [0.9]))
-    assert acts == [] and st.knob_baseline[(1, 0)] == 0.9
+    assert acts == [] and st.step_baseline[(1, 0)] == 0.9
     acts, _, _ = feed(p, knob(1, 0.95), state=st)             # counts from 0.9, not 0.0
     assert acts == [VOL_UP]
 
@@ -168,7 +169,7 @@ def test_knob_zones_fire_on_entering_a_zone():
     p = zones_profile()
     acts, st, _ = feed(p, added(0, "knob", [0.1]), knob(0, 0.2), knob(0, 0.5), knob(0, 0.6), knob(0, 1.0))
     assert acts == [Tap(("2",)), Tap(("3",))]
-    assert st.knob_zone[(0, 0)] == 2
+    assert st.zone[(0, 0)] == 2
 
 
 def test_knob_zone_on_add_does_not_fire_and_skipped_zones_dont_fire():
@@ -178,7 +179,7 @@ def test_knob_zone_on_add_does_not_fire_and_skipped_zones_dont_fire():
 
 
 def test_knob_zone_hysteresis_prevents_boundary_flicker():
-    p = zones_profile()                                # default hysteresis 0.02
+    p = zones_profile(hysteresis=0.02)
     edge = 1 / 3
     jitter = [knob(0, round(edge + d, 3)) for d in (0.01, -0.01, 0.015, -0.005, 0.01)]
     acts, _, _ = feed(p, added(0, "knob", [0.2]), *jitter)
@@ -217,7 +218,7 @@ def test_joystick_deadzone():
 
 
 def test_joystick_hysteresis_no_flicker_at_edge():
-    p = joy_profile()
+    p = joy_profile(off=0.25)
     edge = [axis(2, 0, v) for v in (-0.31, -0.29, -0.31, -0.28, -0.3, -0.26, -0.32)]
     acts, _, _ = feed(p, JOY, *edge)
     assert acts == [Press(("a",), LEFT)]               # one press, no release
@@ -269,7 +270,7 @@ def test_resync_never_fires():
                 {"slot": 1, "node": "knob", "control": 0, "mode": "steps", "clockwise": tap("volumeup")})
     acts, st, _ = feed(p, state((0, "buttons4", [1, 1, 0, 0]), (1, "knob", [0.9])))
     assert acts == [] and st.holds == {}
-    assert st.knob_baseline[(1, 0)] == 0.9
+    assert st.step_baseline[(1, 0)] == 0.9
     # The release after the snapshot doesn't release something we never pressed.
     acts, _, _ = feed(p, inp(0, 1, 0), state=st)
     assert acts == []
@@ -306,7 +307,7 @@ def test_resync_joystick_keeps_active_side_releases_centered_side():
 
 def test_knob_zone_resync_sets_zone_without_firing():
     acts, st, _ = feed(zones_profile(), added(0, "knob", [0.1]), state((0, "knob", [0.9])))
-    assert acts == [] and st.knob_zone[(0, 0)] == 2
+    assert acts == [] and st.zone[(0, 0)] == 2
 
 
 # ---- unmapped / wrong node ---------------------------------------------------

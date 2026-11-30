@@ -4,6 +4,9 @@ import sys
 
 from engine.profile import ProfileError, load_profile
 
+# Log records / dry-run events kept in interactive and live runs (tests keep all).
+HISTORY_LIMIT = 5000
+
 
 def add_engine_args(parser):
     parser.add_argument("--profile", metavar="FILE",
@@ -33,4 +36,5 @@ def session_options(args):
         warning = accessibility_warning()
         if warning:
             print(f"WARNING: {warning}", file=sys.stderr)
-    return {"profile": profile, "dry_run": args.dry_run, "install_safety": True}
+    return {"profile": profile, "dry_run": args.dry_run, "install_safety": True,
+            "history_limit": HISTORY_LIMIT}

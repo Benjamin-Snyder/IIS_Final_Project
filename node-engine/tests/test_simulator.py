@@ -24,10 +24,10 @@ def sent(session):
 @pytest.mark.parametrize("command, reason", [
     ("press 1 0", "is a knob"),                        # knob has no button
     ("add 0 knob", "already has"),                     # occupied slot
-    ("add 3 knob", "outside the grid"),
+    ("add 4 knob", "outside the grid"),             # 4 slots: 0-3
     ("add -1 knob", "outside the grid"),
     ("add 1 toaster", "already has"),           # occupied wins over bad name
-    ("press 3 0", "outside the grid"),
+    ("press 4 0", "outside the grid"),
     ("press 0 4", "controls 0-3"),                     # control beyond count
     ("knob 1 1.5", "out of range"),
     ("knob 1 -0.1", "out of range"),

@@ -31,7 +31,7 @@ def run_scenario(path, realtime=True, echo=True, **session_kwargs):
     """
     session = Session(realtime=realtime, echo=echo, **session_kwargs)
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             for number, line in enumerate(f, 1):
                 try:
                     out = run_command(session, line)

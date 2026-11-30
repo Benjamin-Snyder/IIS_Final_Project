@@ -13,9 +13,11 @@ from sim.session import Session
 
 # Commands that together make the simulator (and engine) send every type.
 COMMANDS = [
-    "add 0 buttons4", "add 1 knob 0.42", "add 2 joystick -0.5 1 1",
+    "add 0 buttons4", "add 1 knob 0.42", "add 2 joystick -0.5 1 1", "add 3 ultrasonic",
     "press 0 3", "release 0 3", "knob 1 0.9", "knob sweep 1 0.9 0 0.1",
-    "joy 2 0 -1", "click 2 up", "click 2", "engine ping", "engine get_state",
+    "joy 2 0 -1", "click 2 up", "click 2", "dist 3 20", "dist sweep 3 20 2 0.1", "dist 3 400",
+    "remove 1", "add 1 switch", "switch 1 on", "switch 1 off",
+    "engine ping", "engine get_state",
     "error disk on fire", "error slot=2 read timeout", "hello", "remove 0",
 ]
 
@@ -33,7 +35,7 @@ def test_simulator_sends_every_message_type(session):
     types = {json.loads(l)["t"] for l in lines}
     assert types == {"hello", "added", "removed", "input", "state", "error", "pong"}
     kinds = {json.loads(l).get("kind") for l in lines} - {None}
-    assert kinds == {"button", "knob", "axis"}
+    assert kinds == {"button", "knob", "axis", "switch", "distance"}
 
 
 def test_every_simulator_line_is_valid(session):

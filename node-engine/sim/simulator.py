@@ -5,9 +5,11 @@ Every line is validated before sending, except send_raw.
 """
 
 import json
+import random
 
 from engine.log import SIM
-from protocol.catalog import KIND_ENDPOINTS, KIND_RANGES, NODE_TYPES, default_value, is_valid_value
+from protocol.catalog import (BINARY_KINDS, KIND_ENDPOINTS, KIND_RANGES, KIND_THRESHOLDS, NO_DETECTION,
+                              NODE_TYPES, default_value, is_valid_value)
 from protocol.validator import GRID_TO_PC, PC_TO_GRID, IGNORABLE, INVALID, validate
 from sim import config
 
@@ -24,9 +26,11 @@ class SimError(Exception):
 class SimNode:
     def __init__(self, node_type, values):
         self.type = node_type
-        # `sent` = what the engine was told; `physical` = real position.
+        # `sent` = what the engine was told; `physical` = last reading
+        # (position + noise); `target` = where the knob/stick really is.
         self.sent = list(values)
         self.physical = list(values)
+        self.target = list(values)
 
 
 class GridSimulator:
@@ -37,6 +41,12 @@ class GridSimulator:
         self.slots = {}              # slot -> SimNode
         # Called between sweep/spam steps; Session sets it to pump and sleep.
         self.tick = lambda delay: None
+        # JITTER: ± amplitude of uniform random noise added to every knob/axis
+        # reading (noise) and every distance reading in cm (noise_cm), before
+        # the normal threshold rule (see set_noise / set_distance_noise).
+        self.noise = 0.0
+        self.noise_cm = 0.0
+        self.rng = random.Random()
 
     # sending
 
@@ -120,7 +130,7 @@ class GridSimulator:
     def check_value(kind, value):
         if not is_valid_value(kind, value):
             lo, hi = KIND_RANGES[kind]
-            allowed = "0 or 1" if kind == "button" else f"{lo} to {hi}"
+            allowed = "0 or 1" if kind in BINARY_KINDS else f"{lo} to {hi}"
             raise SimError(f"{value!r} is out of range for {_a(kind)} (allowed: {allowed})")
 
     # node attach / detach
@@ -145,29 +155,43 @@ class GridSimulator:
 
     def remove(self, slot):
         node = self._node_at(slot)
-        # Rule 5: no release is sent for held buttons.
+        # Rule 5: no release / "off" is sent for held buttons or on switches.
         del self.slots[slot]
-        held = [c.label for c, v in zip(node.type.controls, node.sent) if c.kind == "button" and v]
+        held = [c.label for c, v in zip(node.type.controls, node.sent) if c.kind in BINARY_KINDS and v]
         if held:
-            self.log.write(SIM, f"removing slot {slot} with buttons held ({', '.join(held)}); no release sent")
+            self.log.write(SIM, f"removing slot {slot} with buttons held / switch on ({', '.join(held)}); "
+                                "no release sent")
         self._send({"t": "removed", "slot": slot})
 
-    # buttons
+    # buttons and switches
 
     def press(self, slot, control):
-        self._set_button(slot, control, 1)
+        self._set_binary(slot, control, 1, "button")
 
     def release(self, slot, control):
-        self._set_button(slot, control, 0)
+        self._set_binary(slot, control, 0, "button")
 
-    def _set_button(self, slot, control, value):
-        node, _ = self._control(slot, control, "button")
-        # Change-only (Rule 1): no repeated press or release.
+    def set_switch(self, slot, on):
+        """Flip the node's switch on or off (its first control of kind "switch")."""
+        self._set_binary(slot, self.first_control(slot, "switch"), 1 if on else 0, "switch")
+
+    def _set_binary(self, slot, control, value, kind):
+        node, _ = self._control(slot, control, kind)
+        # Change-only (Rule 1): no repeated press/release, no "on" twice.
         if node.sent[control] == value:
-            state = "already held" if value else "not held"
+            state = {("button", 1): "already held", ("button", 0): "not held",
+                     ("switch", 1): "already on", ("switch", 0): "already off"}[(kind, value)]
             raise SimError(f"slot {slot} {node.type.controls[control].label} is {state}")
-        node.sent[control] = node.physical[control] = value
-        self._send({"t": "input", "slot": slot, "control": control, "kind": "button", "value": value})
+        node.sent[control] = node.physical[control] = node.target[control] = value
+        self._send({"t": "input", "slot": slot, "control": control, "kind": kind, "value": value})
+
+    def first_control(self, slot, kind):
+        """Index of the node's first control of `kind` (refuses if it has none)."""
+        node = self._node_at(slot)
+        for i, c in enumerate(node.type.controls):
+            if c.kind == kind:
+                return i
+        raise SimError(f"slot {slot} has a {node.type.name}, which has no {kind}")
 
     def spam(self, slot, control, count, gap_ms=config.SPAM_DEFAULT_MS):
         """`count` press/release pairs, `gap_ms` apart."""
@@ -182,22 +206,76 @@ class GridSimulator:
             self.release(slot, control)
             self.tick(gap_ms / 1000)
 
-    # knobs and axes
+    # knobs, axes and distances
 
     @staticmethod
     def _normalize(kind, value):
-        if kind == "button":
+        if kind in BINARY_KINDS:
             return value
         # "+ 0.0" turns -0.0 into 0.0.
         return round(float(value), config.DECIMALS) + 0.0
 
+    # jitter
+
+    def set_noise(self, amount, seed=None):
+        """Make readings noisy like real hardware: every knob/axis sample gets
+        uniform random noise in [-amount, +amount], clamped to the legal range,
+        and then goes through the normal threshold rule (Rule 1), exactly as a
+        noisy ADC would. A seed makes the noise repeatable (tests)."""
+        if not 0 <= amount <= config.NOISE_MAX:
+            raise SimError(f"noise must be 0 to {config.NOISE_MAX}, got {amount!r}")
+        self.noise = amount
+        self.rng = random.Random(seed)
+
+    def set_distance_noise(self, cm, seed=None):
+        """Like set_noise, for distance readings, in cm. A reading of "nothing
+        detected" (400.0) stays exact: a sensor that hears no echo times out
+        the same way every time.
+        # HARDWARE: real ultrasonic noise depends on the firmware's smoothing."""
+        if not 0 <= cm <= config.NOISE_MAX_CM:
+            raise SimError(f"distance noise must be 0 to {config.NOISE_MAX_CM} cm, got {cm!r}")
+        self.noise_cm = cm
+        self.rng = random.Random(seed)
+
+    def _noisy(self, kind, value):
+        amp = self.noise_cm if kind == "distance" else self.noise
+        if not amp or value == NO_DETECTION.get(kind):
+            return value
+        lo, hi = KIND_RANGES[kind]
+        return min(hi, max(lo, value + self.rng.uniform(-amp, amp)))
+
+    def rest(self, slot, seconds):
+        """Leave a knob/stick where it is for `seconds`, sampling it at SWEEP_HZ.
+        With noise on, this is "hardware sitting still": readings wobble around
+        the real position. Returns how many messages were sent."""
+        node = self._node_at(slot)
+        if seconds < 0:
+            raise SimError("rest time can't be negative")
+        controls = [c for c, ctl in enumerate(node.type.controls) if ctl.kind not in BINARY_KINDS]
+        if not controls:
+            raise SimError(f"{node.type.name} has no knob, axis or distance to rest")
+        samples = max(1, round(seconds * config.SWEEP_HZ))
+        sent = 0
+        for i in range(samples):
+            for c in controls:
+                sent += self.move(slot, c, node.target[c])
+            if i < samples - 1:
+                self.tick(1 / config.SWEEP_HZ)
+        self.log.write(SIM, f"rest done: {samples} samples, {sent} messages sent")
+        return sent
+
     def move(self, slot, control, value):
-        """Move a knob/axis to `value`. Returns True if a message was sent."""
+        """Move a knob/axis to `value`. Returns True if a message was sent.
+
+        `value` is the true position; with noise on, the reading sent is
+        that plus noise."""
         node, kind = self._control(slot, control)
-        if kind == "button":
-            raise SimError(f"{node.type.name} control {control} is a button; use press/release")
+        if kind in BINARY_KINDS:
+            how = "press/release" if kind == "button" else "switch on/off"
+            raise SimError(f"{node.type.name} control {control} is {_a(kind)}; use {how}")
         self.check_value(kind, value)
-        value = self._normalize(kind, value)
+        node.target[control] = self._normalize(kind, value)
+        value = self._normalize(kind, self._noisy(kind, value))
         node.physical[control] = value
         last = node.sent[control]
         if not self._should_send(kind, value, last):
@@ -214,14 +292,14 @@ class GridSimulator:
             return False
         if value in KIND_ENDPOINTS[kind]:
             return True
-        return abs(value - last_sent) >= config.THRESHOLD - 1e-9
+        return abs(value - last_sent) >= KIND_THRESHOLDS[kind] - 1e-9
 
     def sweep(self, slot, moves, seconds):
         """Sweep controls {control: (start, end)} over `seconds` at SWEEP_HZ."""
         for control, (a, b) in moves.items():
             node, kind = self._control(slot, control)
-            if kind == "button":
-                raise SimError(f"{node.type.name} control {control} is a button; can't sweep it")
+            if kind in BINARY_KINDS:
+                raise SimError(f"{node.type.name} control {control} is {_a(kind)}; can't sweep it")
             self.check_value(kind, a)
             self.check_value(kind, b)
         if seconds < 0:

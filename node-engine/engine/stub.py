@@ -1,9 +1,22 @@
-"""Minimal engine: resync on hello, track grid state, log what it understood. No remapping yet."""
+"""Minimal engine: resync on hello, track grid state, log what it understood.
+No remapping (that's engine/engine.py, which subclasses this).
+
+EVENTS: if `events` is set to a callable, every change the stub accepts is
+also reported to it as a small dict (the server streams these to the GUI):
+    {"type": "hello", "fw", "slots"}            grid (re)booted
+    {"type": "grid", "nodes"}                   full state after a resync
+    {"type": "node_added", "slot", "node", "values"}
+    {"type": "node_removed", "slot"}
+    {"type": "value", "slot", "control", "kind", "value"}
+    {"type": "grid_error", "msg", "slot"}
+    {"type": "warning", "msg"}
+It is called on whatever thread handles lines (the engine thread in the
+server). The headless CLI leaves it as None, so nothing changes there."""
 
 import json
 
 from engine.log import ENGINE
-from protocol.catalog import NODE_TYPES
+from protocol.catalog import BINARY_KINDS, BINARY_WORDS, KIND_UNITS, NO_DETECTION, NODE_TYPES
 from protocol.validator import GRID_TO_PC, IGNORABLE, INVALID, validate
 
 
@@ -14,6 +27,7 @@ class EngineStub:
         self.fw = None
         self.slot_count = None      # learned from `hello`; None until then
         self.nodes = {}             # slot -> {"node": name, "values": [..]}
+        self.events = None          # optional observer, see the module docstring
 
     # running
 
@@ -57,6 +71,7 @@ class EngineStub:
     def _on_hello(self, msg):
         self.fw, self.slot_count = msg["fw"], msg["slots"]
         self._say(f"grid connected: fw {self.fw}, {self.slot_count} slots -> requesting state")
+        self._emit({"type": "hello", "fw": self.fw, "slots": self.slot_count})
         self.request_state()
 
     def _on_state(self, msg):
@@ -67,6 +82,7 @@ class EngineStub:
                 self.nodes[n["slot"]] = {"node": n["node"], "values": list(n["values"])}
         self._say("state synced: " + (", ".join(
             f"slot {s}={v['node']}{v['values']}" for s, v in sorted(self.nodes.items())) or "grid empty"))
+        self._emit({"type": "grid", "nodes": self.nodes_payload()})
 
     def _on_added(self, msg):
         slot = msg["slot"]
@@ -76,6 +92,7 @@ class EngineStub:
             self._say(f"warning: added on occupied slot {slot}; replacing {self.nodes[slot]['node']}")
         self.nodes[slot] = {"node": msg["node"], "values": list(msg["values"])}
         self._say(f"slot {slot}: {msg['node']} attached, values {msg['values']}")
+        self._emit({"type": "node_added", "slot": slot, "node": msg["node"], "values": list(msg["values"])})
 
     def _on_removed(self, msg):
         slot = msg["slot"]
@@ -85,8 +102,9 @@ class EngineStub:
             return
         # Rule 5: no release is sent first, so drop held buttons here.
         held = self._held(entry)
-        extra = f" (dropping held buttons: {', '.join(held)})" if held else ""
+        extra = f" (dropping held buttons/switches: {', '.join(held)})" if held else ""
         self._say(f"slot {slot}: {entry['node']} detached{extra}")
+        self._emit({"type": "node_removed", "slot": slot})
 
     def _on_input(self, msg):
         slot, ctl, kind, value = msg["slot"], msg["control"], msg["kind"], msg["value"]
@@ -103,11 +121,9 @@ class EngineStub:
             self._say(f"warning: {node.name} control {ctl} is {control.kind}, got {kind}; ignored")
             return
         entry["values"][ctl] = value
-        if kind == "button":
-            what = "pressed" if value else "released"
-        else:
-            what = f"= {value}"
+        self._emit({"type": "value", "slot": slot, "control": ctl, "kind": kind, "value": value})
         label = f" {control.label}" if node.count > 1 else ""
+        what = self._describe_value(kind, value)
         self._say(f"slot {slot} {node.name}{label} {what}{self._input_note(msg)}")
 
     def _input_note(self, msg):
@@ -118,6 +134,7 @@ class EngineStub:
     def _on_error(self, msg):
         where = f" (slot {msg['slot']})" if "slot" in msg else ""
         self._say(f"grid reported error{where}: {msg['msg']}")
+        self._emit({"type": "grid_error", "msg": msg["msg"], "slot": msg.get("slot")})
 
     def _on_pong(self, msg):
         self._say("pong: connection alive")
@@ -131,10 +148,28 @@ class EngineStub:
         return True
 
     @staticmethod
+    def _describe_value(kind, value):
+        """'pressed', 'on', '= 23.5 cm', '= 400.0 cm (no hand)', '= 0.42'."""
+        if kind in BINARY_WORDS:
+            return BINARY_WORDS[kind][value]
+        unit = f" {KIND_UNITS[kind]}" if kind in KIND_UNITS else ""
+        nothing = " (no hand)" if kind in NO_DETECTION and value >= NO_DETECTION[kind] else ""
+        return f"= {value}{unit}{nothing}"
+
+    @staticmethod
     def _held(entry):
+        """Buttons held down and switches that are on (Rule 5: no release comes)."""
         node = NODE_TYPES[entry["node"]]
         return [c.label for c, v in zip(node.controls, entry["values"])
-                if c.kind == "button" and v == 1]
+                if c.kind in BINARY_KINDS and v == 1]
+
+    def nodes_payload(self):
+        """{slot: {"node", "values"}} as plain JSON-able data (a copy)."""
+        return {s: {"node": e["node"], "values": list(e["values"])} for s, e in sorted(self.nodes.items())}
+
+    def _emit(self, event):
+        if self.events is not None:
+            self.events(event)
 
     def snapshot(self):
         """{slot: (node, values tuple)} for comparing with the simulator."""
@@ -142,3 +177,8 @@ class EngineStub:
 
     def _say(self, text):
         self.log.write(ENGINE, text)
+        # Warnings and rejected lines also go to the GUI (as non-blocking toasts).
+        for prefix in ("warning: ", "rejected line: "):
+            if text.startswith(prefix):
+                msg = text[len(prefix):] if prefix == "warning: " else f"rejected a line from the grid: {text[len(prefix):]}"
+                self._emit({"type": "warning", "msg": msg})

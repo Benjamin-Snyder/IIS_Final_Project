@@ -14,7 +14,7 @@ SCENARIOS = sorted((Path(__file__).parent.parent / "sim" / "scenarios").glob("*.
 def test_all_edge_case_scenarios_exist():
     names = {p.stem for p in SCENARIOS}
     assert {"demo", "remove_while_held", "press_spam", "knob_flood", "garbage_line",
-            "unknown_and_extra", "error_msg", "reconnect"} <= names
+            "unknown_and_extra", "error_msg", "reconnect", "switch", "ultrasonic"} <= names
 
 
 @pytest.mark.parametrize("path", SCENARIOS, ids=lambda p: p.stem)

@@ -1,0 +1,21 @@
+# Switch: it STAYS on until turned off (unlike a button), is reported in
+# `added`/`state`, and gets no "off" message when pulled out (Rule 5).
+
+add 2 switch
+switch 2 on
+wait 0.2
+switch 2 off
+switch 2 on
+status
+
+# Pulled out while on: only `removed` is sent.
+remove 2
+
+# Plugged back in already on: `added` carries 1, no `input` follows (Rule 6).
+add 2 switch 1
+status
+
+# Reconnect while on: the state snapshot says on.
+hello
+switch 2 off
+status

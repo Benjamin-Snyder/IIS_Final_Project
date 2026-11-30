@@ -71,6 +71,12 @@ def accessibility_warning():
         return None
     if AXIsProcessTrusted():
         return None
-    return ("macOS has NOT granted this terminal Accessibility permission, so keys will "
-            "silently not be sent. Enable it under System Settings → Privacy & Security → "
-            "Accessibility (and Input Monitoring if needed), then restart the terminal.")
+    import os
+    app = {"Apple_Terminal": "Terminal", "iTerm.app": "iTerm", "vscode": "Visual Studio Code"}.get(
+        os.environ.get("TERM_PROGRAM", ""), "the app you're running this from (Terminal, iTerm, VS Code)")
+    return ("macOS hasn't allowed this app to press keys, so NO KEYS WILL BE SENT (the GUI still "
+            "shows actions firing).\n"
+            f"  Fix: System Settings → Privacy & Security → Accessibility → turn on {app}\n"
+            "       (click + to add it if it's not listed), then quit it with Cmd+Q, reopen it, "
+            "and start again.\n"
+            "  Or run with --dry-run to try things without pressing keys.")

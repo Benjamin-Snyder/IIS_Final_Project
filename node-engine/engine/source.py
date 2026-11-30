@@ -56,5 +56,6 @@ def make_simulated_link(log):
     return engine_end, grid_end
 
 
-# HARDWARE: add SerialSource here (pyserial, 115200 baud). Buffer reads until
+# HARDWARE: the real grid uses SerialSource (engine/serial_source.py): pyserial
+# at 115200 baud, same read_line / send_line interface. It buffers reads until
 # "\n" since a read can return half a line. Opening the port may reset the ESP32.

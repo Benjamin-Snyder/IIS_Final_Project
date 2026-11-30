@@ -1,0 +1,15 @@
+# Two different nodes hold controls at the same time, released in both
+# orders. With a profile where both hold the same key, it stays down until
+# the second one lets go.
+
+add 0 buttons4
+add 2 joystick
+press 0 1
+click 2 down
+release 0 1
+click 2 up
+press 0 1
+click 2 down
+click 2 up
+release 0 1
+status

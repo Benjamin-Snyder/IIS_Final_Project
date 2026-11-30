@@ -27,8 +27,10 @@ class Rig:
 
     `sleeps` records every macro delay (fake clock: no real waiting)."""
 
-    def __init__(self, *mappings, on_sleep=None):
-        self.out = FakeExecutor()
+    def __init__(self, *mappings, on_sleep=None, real_clock=False, **session_kwargs):
+        """real_clock=True uses the runner's real scheduler, so macro delays
+        really take time and other lanes run meanwhile (keep delays short)."""
+        self.out = session_kwargs.pop("executor", None) or FakeExecutor()
         self.sleeps = []
 
         def fake_sleep(seconds, cancel):
@@ -37,7 +39,14 @@ class Rig:
                 on_sleep(self)
 
         self.session = Session(realtime=False, echo=False, profile=profile(*mappings),
-                               executor=self.out, runner_sleep=fake_sleep)
+                               executor=self.out, runner_sleep=None if real_clock else fake_sleep,
+                               **session_kwargs)
+
+    def do_now(self, *commands):
+        """Run commands without waiting for queued actions to finish."""
+        for c in commands:
+            run_command(self.session, c)
+        return self
 
     def do(self, *commands):
         for c in commands:

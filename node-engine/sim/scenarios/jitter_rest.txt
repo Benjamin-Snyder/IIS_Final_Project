@@ -1,0 +1,17 @@
+# Noisy hardware at rest: knob on a step boundary, knob on a zone boundary,
+# stick near the deadzone. Watch the actions: none should repeat back and
+# forth. Noise is seeded, so every run is the same.
+
+add 0 knob 0.1
+add 1 knob 0.5
+add 2 joystick
+noise 0.02 42
+knob 1 0.575
+rest 1 2
+knob 0 0.334
+rest 0 2
+joy 2 0.29 0
+rest 2 2
+noise off
+joy 2 0 0
+status

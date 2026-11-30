@@ -1,0 +1,14 @@
+# Swap a node for a different type while one of its buttons is held. The
+# hold is released on removal, and the new node uses its own mappings.
+
+add 0 buttons4
+press 0 1
+press 0 3
+wait 0.1
+remove 0
+add 0 knob 0.1
+knob sweep 0 0.1 0.9 0.3
+status
+remove 0
+add 0 buttons4
+status
