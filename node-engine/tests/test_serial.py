@@ -237,9 +237,11 @@ def test_auto_connects_only_to_a_single_likely_esp32(fake_ports):
              {"device": "/dev/cu.Bluetooth", "likely_esp32": False}]
     try:
         start_link(host, auto=True, list_ports=lambda: list(found))
-        time.sleep(0.3)                                   # two candidates: don't guess
+        # Two candidates: don't guess. (Wait for the message, not a fixed time:
+        # a cold first run can be slow.)
+        wait_for(lambda: "found 2 boards" in (connection(host)["reason"] or ""), what="the two-boards message")
         c = connection(host)
-        assert c["status"] == "disconnected" and "found 2 boards" in c["reason"] and "--port FAKE1" in c["reason"]
+        assert c["status"] == "disconnected" and "--port FAKE1" in c["reason"]
         found.pop(1)                                      # now only one
         wait_for(lambda: connection(host)["status"] == "connected", what="connected")
         assert connection(host)["port"] == "FAKE1"

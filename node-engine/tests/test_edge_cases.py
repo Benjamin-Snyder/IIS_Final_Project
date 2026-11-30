@@ -102,7 +102,7 @@ def test_quit_while_holding_a_hold_button_releases_it(tmp_path, how):
     p.stdin.write("add 0 buttons4\npress 0 1\n")
     p.stdin.flush()
     read_until(p, "[action] hold shift")
-    time.sleep(0.1)                                  # shift is really down now
+    time.sleep(0.5)                                  # shift is really down now (generous for a cold run)
     out, _ = p.communicate(how, timeout=10)          # "" = just close stdin (Ctrl+D)
     assert "('down', 'shift'), ('up', 'shift')" in out and "DOWN []" in out
 
