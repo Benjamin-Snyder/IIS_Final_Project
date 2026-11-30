@@ -7,10 +7,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { DURATION, EASE_OUT } from "../lib/layout";
 import { store } from "../lib/store";
 import type { ProfileSummary } from "../lib/types";
+import { Icon } from "../ui/Icon";
 
-export function ProfileMenu({ name, disabled }: { name: string | null; disabled: boolean }) {
+export function ProfileMenu({ name, disabled }: { name: string; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [profiles, setProfiles] = useState<ProfileSummary[] | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -63,24 +65,28 @@ export function ProfileMenu({ name, disabled }: { name: string | null; disabled:
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Profile: ${name ?? "none"}. Change profile`}
-        className="flex h-9 items-center gap-2 rounded-xl px-3 text-[14px] font-medium text-ink transition-colors duration-150 hover:bg-surface-2 disabled:opacity-40"
+        aria-label={`Profile: ${name}. Change profile`}
+        className={[
+          "flex h-8 items-center gap-2 rounded-control px-2 text-sm transition-colors duration-150 ease-out",
+          "hover:bg-hover active:bg-border disabled:pointer-events-none disabled:opacity-40",
+          open ? "bg-hover" : "",
+        ].join(" ")}
       >
-        <span className="text-muted">Profile</span>
-        <span className="max-w-[200px] truncate">{name ?? "…"}</span>
-        <ChevronDown size={15} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <span className="text-fg-3">Profile</span>
+        <span className="max-w-48 truncate font-medium text-fg-1">{name}</span>
+        <Icon icon={ChevronDown} className="text-fg-2" />
       </button>
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.16 }}
-            className="absolute left-0 top-11 z-30 w-72 overflow-hidden rounded-2xl border border-line bg-surface-2 p-1.5 shadow-2xl shadow-black/50"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: DURATION.press, ease: EASE_OUT }}
+            className="absolute left-0 top-10 z-30 w-72 rounded-surface border border-border bg-surface p-1 shadow-pop"
           >
             {profiles === null ? (
-              <p className="px-3 py-2.5 text-[13px] text-muted">Loading…</p>
+              <p className="flex h-8 items-center px-2 text-sm text-fg-3">Loading profiles</p>
             ) : (
               <ul ref={list} role="listbox" aria-label="Profiles">
                 {profiles.map((p) => (
@@ -89,14 +95,18 @@ export function ProfileMenu({ name, disabled }: { name: string | null; disabled:
                       type="button"
                       disabled={!p.valid}
                       onClick={() => activate(p)}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] transition-colors duration-150 hover:bg-surface-3 focus-visible:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
                       title={p.valid ? p.file : `${p.file} has ${p.error_count} error(s), so it can't be activated`}
+                      className={[
+                        "flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-sm text-fg-1",
+                        "transition-colors duration-150 ease-out hover:bg-hover focus-visible:bg-hover active:bg-border",
+                        "disabled:pointer-events-none disabled:text-fg-3",
+                      ].join(" ")}
                     >
-                      <span className="w-4 text-accent">{p.active && <Check size={15} />}</span>
+                      <span className="flex w-4 justify-center text-accent">{p.active && <Icon icon={Check} />}</span>
                       <span className="flex-1 truncate">{p.name}</span>
                       {!p.valid && (
-                        <span className="flex items-center gap-1 text-warn">
-                          <CircleAlert size={13} /> {p.error_count}
+                        <span className="flex items-center gap-1 text-xs text-warn">
+                          <Icon icon={CircleAlert} size={12} /> {p.error_count}
                         </span>
                       )}
                     </button>

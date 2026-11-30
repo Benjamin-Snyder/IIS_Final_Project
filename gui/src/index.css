@@ -1,28 +1,57 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
 
-/* Design tokens. One accent colour; everything else is a neutral grey ramp.
-   Status colours (ok / warn / bad) are only used for status. */
+/* The design system (gui/DESIGN.md). Tailwind's own palette, type scale,
+   radii, shadows and animations are switched off, so only these exist. */
 @theme {
-  --color-bg: #0c0e12;
-  --color-surface: #14171d;
-  --color-surface-2: #1a1e26;
-  --color-surface-3: #222732;
-  --color-line: #262b35;
-  --color-line-strong: #343a47;
-  --color-ink: #e8ebf1;
-  --color-muted: #8b92a3;
-  --color-faint: #596072;
-  --color-accent: #5b8cff;
-  --color-accent-ink: #0b1020;
-  --color-ok: #3ccf8e;
-  --color-warn: #f2b13d;
-  --color-bad: #f2605d;
+  --color-*: initial;
+  --color-bg: #121211;
+  --color-surface: #1a1a19;
+  --color-border: #2c2b29;
+  --color-hover: #222220;
+  --color-fg-1: #ededea;
+  --color-fg-2: #a09f99;
+  --color-fg-3: #64635e;
+  --color-accent: #f26b1d;
+  --color-accent-ink: #1a0f05;
+  --color-ok: #3e9b6d;
+  --color-warn: #c9962f;
+  --color-bad: #d2544f;
+  /* illustration tones: the device drawings only */
+  --color-cap: #20201e;
+  --color-cap-shadow: #0b0b0a;
+  --color-line: #3a3936;
 
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-*: initial;
+  --font-sans: "Inter Variable", ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
 
-  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-md: 15px;
+  --text-md--line-height: 20px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 28px;
+  --text-xl--line-height: 32px;
+
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-*: initial;
+  --radius-surface: 10px;
+  --radius-control: 6px;
+
+  --shadow-*: initial;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45);
+
+  --animate-*: initial;
+
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 html,
@@ -34,48 +63,25 @@ body,
 body {
   margin: 0;
   background: var(--color-bg);
-  color: var(--color-ink);
+  color: var(--color-fg-1);
   font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   user-select: none;
 }
 
-/* Keyboard focus is always visible (mouse clicks don't show it). */
+/* Keyboard focus: always visible, mouse clicks don't show it. */
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 10px;
-}
-
-/* A faint dotted backdrop behind the device, like a product stage. */
-.stage {
-  background-color: var(--color-bg);
-  background-image: radial-gradient(circle at 50% 0%, rgba(91, 140, 255, 0.07), transparent 55%),
-    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    22px 22px;
-}
-
-@keyframes shimmer {
-  0% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.8;
-  }
-  100% {
-    opacity: 0.35;
-  }
-}
-
-.shimmer {
-  animation: shimmer 1.6s var(--ease-snappy) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shimmer {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
   }
 }

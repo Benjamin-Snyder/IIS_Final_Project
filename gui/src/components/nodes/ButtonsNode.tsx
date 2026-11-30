@@ -1,95 +1,72 @@
-// buttons4: four round buttons in a PS3 diamond (△ top, ○ right, ✕ bottom, □ left).
-// Buttons are placed by their catalog LABEL, so the firmware's control order
-// (PROTOCOL.md) decides which one lights up.
+// buttons4: four round keys in a PS3 diamond (△ top, ○ right, ✕ bottom,
+// □ left), placed by catalog LABEL so the firmware's control order decides
+// which one lights. A pressed key turns accent and drops 2 px.
 
-import { motion } from "framer-motion";
+import { STROKE } from "../../lib/layout";
 import { key, usePulse } from "../../lib/store";
-import { ACCENT, Body, Glow, useSvgId } from "./Body";
-import type { DrawingProps } from "./types";
+import { hit, markClass, outlineClass, RoundKey, rim } from "./parts";
+import type { DrawingProps, NodeDrawing } from "./types";
 
-const POSITIONS: Record<string, [number, number]> = {
-  triangle: [100, 50],
-  circle: [150, 100],
-  cross: [100, 150],
-  square: [50, 100],
+const R = 22;
+const POS: Record<string, [number, number]> = {
+  triangle: [100, 48],
+  circle: [152, 100],
+  cross: [100, 152],
+  square: [48, 100],
 };
 
-function Symbol({ label, color }: { label: string; color: string }) {
-  const common = { fill: "none", stroke: color, strokeWidth: 2.6, strokeLinecap: "round" as const };
+function Symbol({ label, x, y, pressed }: { label: string; x: number; y: number; pressed: boolean }) {
+  const props = {
+    className: `fill-none transition-colors duration-150 ease-out ${markClass(pressed)}`,
+    strokeWidth: STROKE,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
   switch (label) {
     case "triangle":
-      return <path d="M0 -9 L8.5 6 L-8.5 6 Z" strokeLinejoin="round" {...common} />;
+      return <path d={`M${x} ${y - 8}L${x + 8} ${y + 6}H${x - 8}Z`} {...props} />;
     case "circle":
-      return <circle r="8.5" {...common} />;
+      return <circle cx={x} cy={y} r={8} {...props} />;
     case "cross":
-      return <path d="M-7 -7 L7 7 M7 -7 L-7 7" {...common} />;
-    case "square":
-      return <rect x="-7.5" y="-7.5" width="15" height="15" rx="1.5" {...common} />;
+      return <path d={`M${x - 7} ${y - 7}L${x + 7} ${y + 7}M${x + 7} ${y - 7}L${x - 7} ${y + 7}`} {...props} />;
     default:
-      return <circle r="3" fill={color} />;
+      return <rect x={x - 7} y={y - 7} width={14} height={14} rx={1} {...props} />;
   }
 }
 
-function RoundButton({
-  label,
-  pressed,
-  pulse,
-  highlight,
-  glowId,
-  onSelect,
-}: {
-  label: string;
-  pressed: boolean;
-  pulse: number | undefined;
-  highlight: boolean;
-  glowId: string;
-  onSelect: () => void;
-}) {
-  const flashing = usePulse(pulse); // lit briefly even for a tap shorter than one frame
-  const lit = pressed || flashing;
-  const [x, y] = POSITIONS[label] ?? [100, 100];
+function Key({ index, label, p }: { index: number; label: string; p: DrawingProps }) {
+  const pressed = p.values[index] === 1 || usePulse(p.pulses[key(p.slot, index)]); // sub-frame taps still show
+  const [x, y] = POS[label] ?? [100, 100];
   return (
-    <motion.g
-      style={{ x, y, cursor: "pointer" }}
-      animate={{ scale: lit ? 0.92 : 1 }}
-      transition={{ duration: 0.12 }}
-      onClick={onSelect}
-      data-lit={lit}
-    >
-      <circle r="27" fill="rgba(0,0,0,0.35)" />
-      <motion.circle
-        r="24"
-        animate={{ fill: lit ? "#5b8cff" : "#262b36" }}
-        transition={{ duration: lit ? 0.06 : 0.25 }}
-        stroke={highlight ? ACCENT : "rgba(255,255,255,0.09)"}
-        strokeWidth={highlight ? 2 : 1}
-        filter={lit ? `url(#${glowId})` : undefined}
-      />
-      <Symbol label={label} color={lit ? "#0b1020" : "#a9b0c0"} />
-    </motion.g>
+    <RoundKey cx={x} cy={y} r={R} pressed={pressed} outline={outlineClass(index, p)} {...hit(index, p)}
+      data-testid={`key-${p.slot}-${index}`}>
+      <Symbol label={label} x={x} y={y} pressed={pressed} />
+    </RoundKey>
   );
 }
 
-export function ButtonsNode({ slot, nodeType, values, pulses, highlight, onSelect }: DrawingProps) {
-  const glowId = useSvgId("glow");
+function Controls(p: DrawingProps) {
   return (
-    <svg viewBox="0 0 200 200" className="w-full" aria-hidden="true">
-      <defs>
-        <Glow id={glowId} />
-      </defs>
-      <Body />
-      <circle cx="100" cy="100" r="66" fill="none" stroke="rgba(255,255,255,0.04)" />
-      {nodeType.controls.map((c) => (
-        <RoundButton
-          key={c.index}
-          label={c.label}
-          pressed={values[c.index] === 1}
-          pulse={pulses[key(slot, c.index)]}
-          highlight={highlight === c.index}
-          glowId={glowId}
-          onSelect={() => onSelect(c.index)}
-        />
+    <g>
+      {p.nodeType.controls.map((c) => (
+        <Key key={c.index} index={c.index} label={c.label} p={p} />
       ))}
-    </svg>
+    </g>
   );
 }
+
+// Lines meet the keys one ROW (32) apart, top to bottom, so all four run
+// straight: △ at 52, then the near side key, the far side key, ✕ at 148.
+// The far key's line passes behind the near one.
+const LINE_Y = { left: { triangle: 52, square: 84, circle: 116, cross: 148 },
+  right: { triangle: 52, circle: 84, square: 116, cross: 148 } } as const;
+
+export const ButtonsDrawing: NodeDrawing = {
+  Controls,
+  anchor: (control, { nodeType, side }) => {
+    const label = nodeType.controls[control]?.label ?? "";
+    const [x, y] = POS[label] ?? [100, 100];
+    const lineY = LINE_Y[side][label as keyof (typeof LINE_Y)["left"]] ?? y;
+    return rim(x, y, R, lineY, side);
+  },
+};

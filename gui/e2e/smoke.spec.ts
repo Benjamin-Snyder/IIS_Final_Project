@@ -49,5 +49,5 @@ test("a node added in the sim appears in the GUI, and lights up when pressed", a
 
   sim("remove 0");
   await expect(page.getByTestId("slot-0")).toHaveAttribute("data-node", "");
-  await expect(page.getByTestId("held")).toContainText("nothing");
+  await expect(page.getByTestId("held")).toContainText("No keys");
 });

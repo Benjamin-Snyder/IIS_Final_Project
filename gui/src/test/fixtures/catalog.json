@@ -738,7 +738,7 @@
      },
      {
       "name": "enter",
-      "label": "↩",
+      "label": "↵",
       "title": ""
      },
      {
@@ -783,12 +783,12 @@
      },
      {
       "name": "home",
-      "label": "↖",
+      "label": "Home",
       "title": ""
      },
      {
       "name": "end",
-      "label": "↘",
+      "label": "End",
       "title": ""
      },
      {

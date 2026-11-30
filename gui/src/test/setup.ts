@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+// Unmount what each test rendered (vitest runs without globals, so Testing
+// Library can't register this itself).
+afterEach(() => cleanup());
 
 // jsdom lacks these browser APIs; the app only uses them for polish.
 if (!window.matchMedia) {

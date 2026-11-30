@@ -1,24 +1,24 @@
-// Which drawing each node type gets. To add a node type's drawing, write a
-// component taking DrawingProps and add it here (see gui/README.md). A type
-// without an entry still works: it gets GenericNode.
+// Which drawing each node type gets. To add one, write a NodeDrawing (its
+// controls + where each control's leader line meets it) and register it here
+// (see gui/README.md, "Adding a node type"). A type without an entry still
+// works: it gets the generic drawing.
 
-import type { ComponentType } from "react";
-import { ButtonsNode } from "./ButtonsNode";
-import { GenericNode } from "./GenericNode";
-import { JoystickNode } from "./JoystickNode";
-import { KnobNode } from "./KnobNode";
-import { SwitchNode } from "./SwitchNode";
-import type { DrawingProps } from "./types";
-import { UltrasonicNode } from "./UltrasonicNode";
+import { ButtonsDrawing } from "./ButtonsNode";
+import { GenericDrawing } from "./GenericNode";
+import { JoystickDrawing } from "./JoystickNode";
+import { KnobDrawing } from "./KnobNode";
+import { SwitchDrawing } from "./SwitchNode";
+import type { NodeDrawing } from "./types";
+import { UltrasonicDrawing } from "./UltrasonicNode";
 
-export const DRAWINGS: Record<string, ComponentType<DrawingProps>> = {
-  buttons4: ButtonsNode,
-  joystick: JoystickNode,
-  switch: SwitchNode,
-  ultrasonic: UltrasonicNode,
-  knob: KnobNode,
+export const DRAWINGS: Record<string, NodeDrawing> = {
+  buttons4: ButtonsDrawing,
+  joystick: JoystickDrawing,
+  switch: SwitchDrawing,
+  ultrasonic: UltrasonicDrawing,
+  knob: KnobDrawing,
 };
 
-export function drawingFor(nodeType: string): ComponentType<DrawingProps> {
-  return DRAWINGS[nodeType] ?? GenericNode;
+export function drawingFor(nodeType: string): NodeDrawing {
+  return DRAWINGS[nodeType] ?? GenericDrawing;
 }

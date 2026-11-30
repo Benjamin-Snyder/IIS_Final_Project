@@ -1,107 +1,83 @@
-// ultrasonic: the sensor, a live cm readout, and a vertical bar with the
-// profile's zones and the hand's current distance. 400.0 cm means nothing is
-// in front of the sensor: the readout says "No hand" and the marker hides.
+// ultrasonic: the sensor's two transducers and a distance gauge under them.
+// The gauge fills (accent) to the hand's distance, with the profile's zone
+// boundaries marked on it. 400 cm means nothing is in front of the sensor:
+// the gauge empties. (The number itself is in the callout heading.)
 
 import { motion } from "framer-motion";
+import { useId } from "react";
 import { zoneBoundaries } from "../../lib/describe";
-import { ACCENT, Body, SPRING, useSvgId } from "./Body";
-import { controlIndex, type DrawingProps } from "./types";
+import { DEPTH, SPRING, STROKE } from "../../lib/layout";
+import { hit, outlineClass } from "./parts";
+import { controlIndex, type DrawingProps, type NodeDrawing } from "./types";
 
-const TOP = 24; // y of the far end of the bar
-const BOTTOM = 138; // y of the near end (the sensor)
-const BAR_X = 128;
-const BAR_W = 18;
+const CANS = [60, 140];
+const CAN_Y = 68;
+const CAN_R = 30;
+const BAR = { x: 24, y: 136, w: 152, h: 10 };
 
-function fmt(v: number) {
-  return v >= 100 ? v.toFixed(0) : v.toFixed(1);
+/** The part of the range the gauge shows: where hands usually are, not all 400 cm. */
+export function gaugeMax(boundaries: number[], hi: number) {
+  return Math.min(hi - 2, Math.max(60, (boundaries.at(-1) ?? 0) * 1.6));
 }
 
-export function UltrasonicNode({ nodeType, values, mappings, catalog, highlight, onSelect }: DrawingProps) {
-  const i = controlIndex(nodeType, "distance");
-  const kind = catalog.kinds["distance"];
+function Controls(p: DrawingProps) {
+  const i = controlIndex(p.nodeType, "distance");
+  const kind = p.catalog.kinds[p.nodeType.controls[i]?.kind ?? "distance"];
   const [lo, hi] = kind?.range ?? [2, 400];
   const none = kind?.no_detection ?? hi;
-  const value = values[i] ?? none;
+  const value = p.values[i] ?? none;
   const noHand = value >= none;
-  const m = mappings.find((x) => x.control === i);
-  const zones = m?.mode === "zones" ? zoneBoundaries(m, catalog, "distance") : [];
-  const step = m?.mode === "steps" && typeof m.step === "number" ? m.step : null;
-  // The bar shows where hands usually are, not all 400 cm.
-  const barMax = Math.min(hi - 2, Math.max(60, (zones.at(-1) ?? 60) * 1.6));
-  const yOf = (v: number) => BOTTOM - ((Math.min(Math.max(v, lo), barMax) - lo) / (barMax - lo)) * (BOTTOM - TOP);
-  const edges = [lo, ...zones.filter((b) => b < barMax), barMax];
-  const activeZone = noHand ? -1 : zones.filter((b) => value >= b).length;
-  const clipId = useSvgId("bar");
+  const m = p.mappings.find((x) => x.control === i);
+  const zones = m?.mode === "zones" ? zoneBoundaries(m, p.catalog, "distance") : [];
+  const step = m?.mode === "steps" ? (typeof m.step === "number" ? m.step : p.catalog.defaults.distance_step) : null;
+  const max = gaugeMax(zones, hi);
+  const xOf = (v: number) => BAR.x + (Math.min(Math.max(v, lo), max) - lo) / (max - lo) * BAR.w;
+  const fill = noHand ? 0 : xOf(value) - BAR.x;
+  const clip = `gauge-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const outline = outlineClass(i, p);
 
   return (
-    <svg viewBox="0 0 200 200" className="w-full" aria-hidden="true">
+    <g {...hit(i, p)}>
+      {outline && (
+        <rect x={CANS[0] - CAN_R - 6} y={CAN_Y - CAN_R - 6} width={CANS[1] - CANS[0] + 2 * CAN_R + 12}
+          height={2 * CAN_R + 12 + DEPTH} rx={CAN_R + 6} strokeWidth={STROKE} className={`fill-none ${outline}`} />
+      )}
+      {CANS.map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy={CAN_Y + DEPTH} r={CAN_R} className="fill-cap-shadow" />
+          <circle cx={cx} cy={CAN_Y} r={CAN_R} strokeWidth={STROKE} className="fill-cap stroke-line" />
+          <circle cx={cx} cy={CAN_Y} r={20} strokeWidth={STROKE} className="fill-bg stroke-line" />
+          <circle cx={cx} cy={CAN_Y} r={11} strokeWidth={STROKE} className="fill-none stroke-line" />
+          <circle cx={cx} cy={CAN_Y} r={3} className="fill-line" />
+        </g>
+      ))}
       <defs>
-        <clipPath id={clipId}>
-          <rect x={BAR_X} y={TOP} width={BAR_W} height={BOTTOM - TOP} rx={BAR_W / 2} />
+        <clipPath id={clip}>
+          <rect x={BAR.x} y={BAR.y} width={BAR.w} height={BAR.h} rx={BAR.h / 2} />
         </clipPath>
       </defs>
-      <Body />
-      <g style={{ cursor: "pointer" }} onClick={() => onSelect(i)}>
-        {/* readout */}
-        {noHand ? (
-          <text x="62" y="96" textAnchor="middle" fontSize="15" fontWeight="600" fill="#6b7285" data-readout="none">
-            No hand
-          </text>
-        ) : (
-          <>
-            <text x="62" y="96" textAnchor="middle" fontSize="30" fontWeight="650" fill="#e8ebf1"
-              style={{ fontVariantNumeric: "tabular-nums" }} data-readout={value}>
-              {fmt(value)}
-            </text>
-            <text x="62" y="116" textAnchor="middle" fontSize="11" fill="#8b92a3" letterSpacing="1">cm</text>
-          </>
-        )}
-        {/* the bar with its zones */}
-        <rect x={BAR_X - 3} y={TOP - 3} width={BAR_W + 6} height={BOTTOM - TOP + 6} rx={(BAR_W + 6) / 2}
-          fill="rgba(0,0,0,0.35)" stroke={highlight === i ? ACCENT : "rgba(255,255,255,0.06)"}
-          strokeWidth={highlight === i ? 1.6 : 1} />
-        <g clipPath={`url(#${clipId})`}>
-          <rect x={BAR_X} y={TOP} width={BAR_W} height={BOTTOM - TOP} fill="#1f242e" />
-          {edges.slice(0, -1).map((e, z) => (
-            <motion.rect
-              key={z}
-              x={BAR_X}
-              width={BAR_W}
-              y={yOf(edges[z + 1])}
-              height={yOf(e) - yOf(edges[z + 1])}
-              animate={{ fill: z === activeZone ? "rgba(91,140,255,0.38)" : z % 2 ? "#232935" : "#1c2029" }}
-              transition={{ duration: 0.15 }}
-            />
-          ))}
-          {step !== null &&
-            Array.from({ length: Math.min(40, Math.floor((barMax - lo) / step)) }, (_, k) => (
-              <line key={k} x1={BAR_X} x2={BAR_X + BAR_W} y1={yOf(lo + (k + 1) * step)} y2={yOf(lo + (k + 1) * step)}
-                stroke="rgba(255,255,255,0.08)" />
-            ))}
-        </g>
-        {zones.filter((b) => b < barMax).map((b) => (
-          <g key={b}>
-            <line x1={BAR_X - 4} x2={BAR_X + BAR_W + 4} y1={yOf(b)} y2={yOf(b)} stroke="rgba(255,255,255,0.35)" />
-            <text x={BAR_X - 8} y={yOf(b) + 3} textAnchor="end" fontSize="9" fill="#8b92a3">{b}</text>
-          </g>
-        ))}
-        {/* the hand */}
-        {!noHand && (
-          <motion.g initial={false} animate={{ y: yOf(value) }} transition={SPRING} data-marker={value}>
-            <rect x={BAR_X - 6} y={-2.5} width={BAR_W + 12} height={5} rx={2.5} fill={ACCENT} />
-            {value > barMax && <path d={`M${BAR_X + BAR_W / 2} -12 l-5 6 h10 z`} fill={ACCENT} />}
-          </motion.g>
-        )}
-        {/* the sensor face */}
-        <rect x={BAR_X - 34} y="148" width="86" height="34" rx="11" fill="#11141a" stroke="rgba(255,255,255,0.07)" />
-        {[BAR_X - 12, BAR_X + 30].map((cx) => (
-          <g key={cx}>
-            <circle cx={cx} cy="165" r="12" fill="#2a303c" />
-            <circle cx={cx} cy="165" r="8" fill="#161a21" />
-            <circle cx={cx} cy="165" r="3.5" fill="#2a303c" />
-          </g>
-        ))}
+      <rect x={BAR.x} y={BAR.y} width={BAR.w} height={BAR.h} rx={BAR.h / 2} className="fill-bg" />
+      <g clipPath={`url(#${clip})`}>
+        <motion.rect x={BAR.x} y={BAR.y} height={BAR.h} initial={false} animate={{ width: fill }} transition={SPRING}
+          className="fill-accent" data-fill={noHand ? "none" : value} />
       </g>
-    </svg>
+      {zones.filter((b) => b < max).map((b) => (
+        <g key={b}>
+          <path d={`M${xOf(b)} ${BAR.y - 4}V${BAR.y + BAR.h + 4}`} strokeWidth={STROKE} className="stroke-fg-3" />
+          <text x={xOf(b)} y={BAR.y + BAR.h + 20} textAnchor="middle" className="text-xs tabular-nums fill-fg-3">{b}</text>
+        </g>
+      ))}
+      {step !== null && step > 0 &&
+        Array.from({ length: Math.min(40, Math.floor((max - lo) / step)) }, (_, k) => xOf(lo + (k + 1) * step)).map((x) => (
+          <path key={x} d={`M${x} ${BAR.y + BAR.h + 4}V${BAR.y + BAR.h + 8}`} strokeWidth={STROKE} className="stroke-line" />
+        ))}
+      <rect x={BAR.x} y={BAR.y} width={BAR.w} height={BAR.h} rx={BAR.h / 2} strokeWidth={STROKE}
+        className="fill-none stroke-line" />
+    </g>
   );
 }
+
+export const UltrasonicDrawing: NodeDrawing = {
+  Controls,
+  anchor: (_control, { side }) => ({ x: side === "left" ? CANS[0] - CAN_R : CANS[1] + CAN_R, y: CAN_Y }),
+};

@@ -2,7 +2,7 @@
 
 The desktop GUI for the Modular Grid: a live view of the grid, and (next) the
 editor for assigning actions. Vite + React + TypeScript + Tailwind + Framer
-Motion.
+Motion. Its look is specified in `DESIGN.md`.
 
 The GUI only **displays** engine state and **edits** profiles. It never sends
 a keystroke itself: all key output stays in the engine (`node-engine/`). It
@@ -59,23 +59,33 @@ Vite forwards `/api` and `/ws` to the engine on :8737.
 
 ```
 src/
-  main.tsx, App.tsx       app shell: top bar, device view, side panel, status bar
+  main.tsx, App.tsx       app shell: top bar, stage, side panel, status bar
+  index.css               the design tokens (colours, type, radii, the one shadow)
+  design.test.ts          fails on anything DESIGN.md bans (one-off colours, gradients, emoji, ...)
   lib/
     api.ts                REST helper; adds this run's token to every change
     socket.ts             the WebSocket: reconnect with backoff, token refresh
     store.ts              live state; renders at most once per animation frame
     engine.ts             hooks: open the socket, fetch the catalog and profile
-    connection.ts         what the connection pill says; whether the view is live
+    connection.ts         what the connection status says; whether the view is live
     describe.ts           callout text from a mapping ("Tap ⌘⇧4", "< 10 cm · Hold Space")
+    layout.ts             every size the stage is built from
+    stage.ts              where callouts go and how leader lines run (pure geometry)
     types.ts              shapes of what the server sends
+  ui/                     Button, Kbd, Icon (lucide, one stroke width), Glyph
   components/
-    TopBar, ProfileMenu, ConnectionPill, PanicButton
-    DeviceView            the base plate and one card per slot; hot-swap animation
-    SlotCard, EmptySlot, CalloutList
+    TopBar, ProfileMenu, ConnectionStatus, PanicButton
+    Stage                 the device view: plate, modules, leader lines, callouts
+    stageModel.ts         what each slot shows; rebuilt only when the layout changes
+    Plate, Callouts       the plate and module bodies; one slot's callout column
     SidePanel             opens when you click a control
     BottomBar, Toasts, LiveRegion
-    nodes/                one SVG drawing per node type (see below)
+    nodes/                one drawing per node type (see below)
 ```
+
+The look is defined in **`DESIGN.md`** (tokens, type, spacing, the device
+drawings, motion, states). Every component uses only those tokens, and
+`src/design.test.ts` enforces it.
 
 - **The catalog.** The GUI hardcodes no node, control, kind or key.
   `GET /api/catalog` returns:
@@ -111,17 +121,27 @@ give it a real drawing:
 1. Add the node type to `node-engine/protocol/catalog.py`, with its controls
    (label, kind, display name, optional symbol). If it uses a new **kind**,
    add the kind to `engine/kinds.py`. The callout rows follow automatically.
-2. Create `src/components/nodes/MyNode.tsx`: a component taking
-   `DrawingProps` (`nodes/types.ts`) that returns an SVG with
-   `viewBox="0 0 200 200"`.
-   - Start with `<Body />` for the module's shape.
-   - Find each control with `controlIndex(nodeType, "label")`, so the drawing
-     follows the catalog's control order.
-   - Read live values from `values`.
-   - Call `onSelect(control)` when a part is clicked.
-   - For buttons, use `usePulse(pulses[key(slot, control)])`, so even sub-frame
-     taps light up.
-   - Use `SPRING` (from `Body.tsx`) for anything that follows a live value, so
-     every node moves alike.
-3. Register it in `src/components/nodes/index.ts`: `{ mynode: MyNode }`.
-4. Add a test in `nodes/nodes.test.tsx`, then `npm test` and `npm run build`.
+2. Create `src/components/nodes/MyNode.tsx` exporting a `NodeDrawing`
+   (`nodes/types.ts`) with two parts:
+   - **`Controls`** draws the controls in the module's own coordinates (0 to
+     200 square). The stage draws the module's body underneath.
+     - Find each control with `controlIndex(nodeType, "label")`, so the
+       drawing follows the catalog's control order.
+     - Read live values from `values`.
+     - Spread `hit(control, props)` on each part, so clicking selects it and
+       hovering outlines it.
+     - Use the shared parts in `nodes/parts.tsx` (`RoundKey`, `outlineClass`,
+       `markClass`) and the sizes in `lib/layout.ts` (`STROKE`, `DEPTH`,
+       `PRESS`, `SPRING`), so every node looks and moves alike.
+     - For buttons, use `usePulse(pulses[key(slot, control)])`, so even
+       sub-frame taps light up.
+     - Colours are token classes only: `fill-cap`, `stroke-line`,
+       `fill-accent`, ...
+   - **`anchor(control, ctx)`** says where that control's leader line meets
+     the drawing, for a callout column on `ctx.side`.
+     - Give each control its own height.
+     - Space them one row (32) apart, top to bottom, so the lines run
+       straight.
+3. Register it in `src/components/nodes/index.ts`: `{ mynode: MyDrawing }`.
+4. Add a test in `nodes/nodes.test.tsx` (the anchor checks there cover every
+   registered drawing), then run `npm test` and `npm run build`.

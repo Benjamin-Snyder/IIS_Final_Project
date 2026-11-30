@@ -1,57 +1,64 @@
-// knob (no current hardware, kept for testing): a dial that turns live.
+// knob (no current hardware, kept for testing): a dial that turns live, with
+// its value as an accent arc on the scale around it.
 
 import { motion } from "framer-motion";
-import { ACCENT, Body, SPRING, useSvgId } from "./Body";
-import { controlIndex, type DrawingProps } from "./types";
+import { zoneBoundaries } from "../../lib/describe";
+import { DEPTH, SPRING, STROKE } from "../../lib/layout";
+import { hit, outlineClass } from "./parts";
+import { controlIndex, type DrawingProps, type NodeDrawing } from "./types";
 
-const START = -135; // degrees at value 0.0
+const C = 100;
+const DIAL = 52;
+const SCALE = 70;
+const START = -135; // degrees at 0.0
 const SWEEP = 270; // degrees from 0.0 to 1.0
 
-function arc(r: number, from: number, to: number) {
-  const p = (deg: number) => {
-    const a = ((deg - 90) * Math.PI) / 180;
-    return `${100 + r * Math.cos(a)} ${100 + r * Math.sin(a)}`;
-  };
-  return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
+function polar(r: number, deg: number) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return { x: C + r * Math.cos(a), y: C + r * Math.sin(a) };
 }
 
-export function KnobNode({ nodeType, values, highlight, onSelect }: DrawingProps) {
-  const i = controlIndex(nodeType, "knob");
-  const v = Math.min(1, Math.max(0, values[i] ?? 0));
+function arc(r: number, from: number, to: number) {
+  const a = polar(r, from);
+  const b = polar(r, to);
+  return `M${a.x} ${a.y}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
+}
+
+function tick(deg: number) {
+  const a = polar(SCALE + 4, deg);
+  const b = polar(SCALE + 10, deg);
+  return `M${a.x} ${a.y}L${b.x} ${b.y}`;
+}
+
+function Controls(p: DrawingProps) {
+  const i = controlIndex(p.nodeType, "knob");
+  const v = Math.min(1, Math.max(0, p.values[i] ?? 0));
   const angle = START + v * SWEEP;
-  const capId = useSvgId("knob");
+  const m = p.mappings.find((x) => x.control === i);
+  const zones = m?.mode === "zones" ? zoneBoundaries(m, p.catalog, p.nodeType.controls[i]?.kind ?? "knob") : [];
+  const outline = outlineClass(i, p);
   return (
-    <svg viewBox="0 0 200 200" className="w-full" aria-hidden="true">
-      <defs>
-        <radialGradient id={capId} cx="40%" cy="35%" r="75%">
-          <stop offset="0" stopColor="#373e4c" />
-          <stop offset="1" stopColor="#1f242e" />
-        </radialGradient>
-      </defs>
-      <Body />
-      <g style={{ cursor: "pointer" }} onClick={() => onSelect(i)}>
-        {Array.from({ length: 11 }, (_, k) => {
-          const a = START + (k * SWEEP) / 10;
-          return (
-            <line key={k} x1="100" y1="26" x2="100" y2={k % 5 ? 31 : 34} stroke="rgba(255,255,255,0.18)"
-              strokeWidth="1.5" transform={`rotate(${a} 100 100)`} />
-          );
-        })}
-        <path d={arc(64, START, START + SWEEP)} fill="none" stroke="#232834" strokeWidth="5" strokeLinecap="round" />
-        {v > 0.002 && (
-          <path d={arc(64, START, angle)} fill="none" stroke={ACCENT} strokeWidth="5" strokeLinecap="round" />
-        )}
-        <circle cx="100" cy="100" r="50" fill={`url(#${capId})`}
-          stroke={highlight === i ? ACCENT : "rgba(255,255,255,0.1)"} strokeWidth={highlight === i ? 2 : 1} />
-        {/* Framer Motion rotates an SVG group around its own bounding box, so an
-            invisible full-dial circle makes that box's centre the dial's centre. */}
-        <motion.g initial={false} animate={{ rotate: angle }} transition={SPRING} data-angle={angle}>
-          <circle cx="100" cy="100" r="50" fill="none" />
-          <line x1="100" y1="58" x2="100" y2="74" stroke="#eef1f6" strokeWidth="4" strokeLinecap="round" />
-        </motion.g>
-        <text x="100" y="105" textAnchor="middle" fontSize="13" fontWeight="600" fill="#c9cfdb"
-          style={{ fontVariantNumeric: "tabular-nums" }}>{Math.round(v * 100)}%</text>
-      </g>
-    </svg>
+    <g {...hit(i, p)}>
+      <path d={arc(SCALE, START, START + SWEEP)} strokeWidth={STROKE} strokeLinecap="round" className="fill-none stroke-line" />
+      {v > 0.002 && (
+        <path d={arc(SCALE, START, angle)} strokeWidth={STROKE} strokeLinecap="round" className="fill-none stroke-accent" />
+      )}
+      <path d={[0, 0.5, 1, ...zones].map((z) => tick(START + z * SWEEP)).join("")} strokeWidth={STROKE}
+        strokeLinecap="round" className="stroke-fg-3" />
+      {outline && <circle cx={C} cy={C + 1} r={DIAL + 6} strokeWidth={STROKE} className={`fill-none ${outline}`} />}
+      <circle cx={C} cy={C + DEPTH} r={DIAL} className="fill-cap-shadow" />
+      <circle cx={C} cy={C} r={DIAL} strokeWidth={STROKE} className="fill-cap stroke-line" />
+      {/* Framer Motion turns an SVG group around its own bounding box, so the
+          invisible full-dial circle puts that box's centre on the dial's. */}
+      <motion.g initial={false} animate={{ rotate: angle }} transition={SPRING} data-angle={angle}>
+        <circle cx={C} cy={C} r={DIAL} className="fill-none" />
+        <path d={`M${C} ${C - DIAL + 10}V${C - DIAL + 26}`} strokeWidth={STROKE} strokeLinecap="round" className="stroke-fg-1" />
+      </motion.g>
+    </g>
   );
 }
+
+export const KnobDrawing: NodeDrawing = {
+  Controls,
+  anchor: (_control, { side }) => ({ x: side === "left" ? C - DIAL : C + DIAL, y: C }),
+};

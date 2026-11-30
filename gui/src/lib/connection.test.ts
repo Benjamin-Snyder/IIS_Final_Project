@@ -11,29 +11,31 @@ const state = (over: Partial<GridState> = {}, conn: Partial<GridState["connectio
 describe("connectionView", () => {
   it("connecting for the first time", () => {
     const v = connectionView({ ...initialState(), socket: "connecting" });
-    expect([v.label, v.live]).toEqual(["Connecting", false]);
+    expect([v.label, v.tone, v.live]).toEqual(["Connecting", "neutral", false]);
   });
 
   it("engine lost after having been connected keeps the layout, dimmed", () => {
     const v = connectionView(state({ socket: "closed", synced: false }));
-    expect(v.label).toBe("Engine offline");
+    expect([v.label, v.tone]).toEqual(["Engine offline", "warn"]);
     expect(v.banner).toMatch(/last known layout/);
   });
 
   it("simulated and connected are live", () => {
     expect(connectionView(state({}, { status: "simulated", fw: "sim-0.1" }))).toMatchObject(
-      { label: "Simulated", detail: "fw sim-0.1", tone: "accent", live: true, banner: null });
+      { label: "Simulated", detail: "sim-0.1", tone: "ok", live: true, banner: null });
     expect(connectionView(state({}, { status: "connected", fw: "0.1" }))).toMatchObject(
       { label: "Connected", tone: "ok", live: true });
-    expect(connectionView(state({}, { status: "connected", fw: null })).detail).toBe("waiting for the grid…");
+    expect(connectionView(state({}, { status: "connected", fw: null }))).toMatchObject(
+      { detail: "Waiting for the grid", tone: "warn" });
   });
 
   it("unplugged and disconnected say why", () => {
     const r = connectionView(state({}, { status: "reconnecting", port: "/dev/cu.usbserial-1" }));
-    expect([r.label, r.live, r.pulsing]).toEqual(["Reconnecting", false, true]);
+    expect([r.label, r.live, r.tone]).toEqual(["Reconnecting", false, "warn"]);
     expect(r.banner).toMatch(/every key was released/);
     const d = connectionView(state({}, { status: "disconnected", reason: "no ESP32 found yet" }));
     expect(d.banner).toMatch(/no ESP32 found yet/);
+    expect(d.tone).toBe("bad");
   });
 
   it("a stale layout is not live", () => {

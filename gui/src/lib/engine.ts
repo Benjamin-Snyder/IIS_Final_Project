@@ -46,22 +46,23 @@ export function useCatalog(version: number, store: GridStore = defaultStore): Ca
   return catalog;
 }
 
-/** The active profile's JSON, refetched when it's switched or saved. */
-export function useProfile(file: string | null, version: number): ProfileJson | null {
-  const [profile, setProfile] = useState<ProfileJson | null>(null);
+/** The active profile's JSON, refetched when it's switched or saved. If it
+ *  can't be read, `error` says why (shown on the stage). */
+export function useProfile(file: string | null, version: number): { profile: ProfileJson | null; error: string | null } {
+  const [state, setState] = useState<{ profile: ProfileJson | null; error: string | null }>({ profile: null, error: null });
   useEffect(() => {
     if (!file) return;
     let cancelled = false;
     api<{ data: ProfileJson }>(`/api/profiles/${encodeURIComponent(file)}`)
       .then((r) => {
-        if (!cancelled) setProfile(r.data);
+        if (!cancelled) setState({ profile: r.data, error: null });
       })
-      .catch(() => {
-        if (!cancelled) setProfile(null);
+      .catch((e) => {
+        if (!cancelled) setState({ profile: null, error: `Couldn't load ${file}: ${(e as Error).message}` });
       });
     return () => {
       cancelled = true;
     };
   }, [file, version]);
-  return profile;
+  return state;
 }

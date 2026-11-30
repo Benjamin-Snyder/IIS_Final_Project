@@ -1,43 +1,48 @@
-// switch: a big toggle that flips. It STAYS on (unlike a button).
+// switch: a slide switch in a recessed track. On, the lever slides right and
+// turns accent. It STAYS on (unlike a button).
 
 import { motion } from "framer-motion";
-import { ACCENT, Body, Glow, SPRING, useSvgId } from "./Body";
-import { controlIndex, type DrawingProps } from "./types";
+import { DEPTH, DURATION, EASE_OUT, STROKE } from "../../lib/layout";
+import { hit, markClass, outlineClass } from "./parts";
+import { controlIndex, type DrawingProps, type NodeDrawing } from "./types";
 
-export function SwitchNode({ nodeType, values, highlight, onSelect }: DrawingProps) {
-  const i = controlIndex(nodeType, "switch");
-  const on = values[i] === 1;
-  const glowId = useSvgId("glow");
+const TRACK = { x: 36, y: 78, w: 128, h: 44, r: 10 };
+const LEVER = { w: 56, h: 36, r: 7 };
+const OFF_X = TRACK.x + 4;
+const ON_X = TRACK.x + TRACK.w - 4 - LEVER.w;
+const LEVER_Y = TRACK.y + 4;
+const LABEL_Y = TRACK.y + TRACK.h + 26;
+
+function Controls(p: DrawingProps) {
+  const i = controlIndex(p.nodeType, "switch");
+  const on = p.values[i] === 1;
+  const outline = outlineClass(i, p);
+  const mid = OFF_X + LEVER.w / 2;
   return (
-    <svg viewBox="0 0 200 200" className="w-full" aria-hidden="true">
-      <defs>
-        <Glow id={glowId} />
-      </defs>
-      <Body />
-      <g style={{ cursor: "pointer" }} onClick={() => onSelect(i)} data-on={on}>
-        <rect x="34" y="70" width="132" height="60" rx="30" fill="rgba(0,0,0,0.35)" />
-        <motion.rect
-          x="38"
-          y="74"
-          width="124"
-          height="52"
-          rx="26"
-          animate={{ fill: on ? "#5b8cff" : "#262b36" }}
-          transition={{ duration: 0.18 }}
-          stroke={highlight === i ? ACCENT : "rgba(255,255,255,0.08)"}
-          strokeWidth={highlight === i ? 2 : 1}
-          filter={on ? `url(#${glowId})` : undefined}
-        />
-        <motion.g initial={false} animate={{ x: on ? 136 : 64, y: 100 }} transition={SPRING}>
-          <circle r="22" fill="rgba(0,0,0,0.3)" transform="translate(1 2)" />
-          <circle r="21" fill="#eef1f6" />
-          <path d="M-5 -6 V6 M0 -6 V6 M5 -6 V6" stroke="#c3c9d4" strokeWidth="1.6" strokeLinecap="round" />
-        </motion.g>
-      </g>
-      <text x="64" y="156" textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing="1.5"
-        fill={on ? "#596072" : "#c9cfdb"}>OFF</text>
-      <text x="136" y="156" textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing="1.5"
-        fill={on ? "#5b8cff" : "#596072"}>ON</text>
-    </svg>
+    <g {...hit(i, p)} data-on={on}>
+      {outline && (
+        <rect x={TRACK.x - 6} y={TRACK.y - 6} width={TRACK.w + 12} height={TRACK.h + 12} rx={TRACK.r + 6}
+          strokeWidth={STROKE} className={`fill-none ${outline}`} />
+      )}
+      <rect x={TRACK.x} y={TRACK.y} width={TRACK.w} height={TRACK.h} rx={TRACK.r} strokeWidth={STROKE}
+        className="fill-bg stroke-line" />
+      <motion.g initial={false} animate={{ x: on ? ON_X - OFF_X : 0 }} transition={{ duration: DURATION.base, ease: EASE_OUT }}>
+        <rect x={OFF_X} y={LEVER_Y + DEPTH} width={LEVER.w} height={LEVER.h} rx={LEVER.r} className="fill-cap-shadow" />
+        <rect x={OFF_X} y={LEVER_Y} width={LEVER.w} height={LEVER.h} rx={LEVER.r} strokeWidth={STROKE}
+          className={`transition-colors duration-150 ease-out ${on ? "fill-accent stroke-accent" : "fill-cap stroke-line"}`} />
+        <path d={[-6, 0, 6].map((dx) => `M${mid + dx} ${LEVER_Y + 11}V${LEVER_Y + LEVER.h - 11}`).join("")}
+          strokeWidth={STROKE} strokeLinecap="round"
+          className={`fill-none transition-colors duration-150 ease-out ${markClass(on)}`} />
+      </motion.g>
+      <text x={OFF_X + LEVER.w / 2} y={LABEL_Y} textAnchor="middle"
+        className={`text-xs transition-colors duration-150 ease-out ${on ? "fill-fg-3" : "fill-fg-1"}`}>Off</text>
+      <text x={ON_X + LEVER.w / 2} y={LABEL_Y} textAnchor="middle"
+        className={`text-xs transition-colors duration-150 ease-out ${on ? "fill-fg-1" : "fill-fg-3"}`}>On</text>
+    </g>
   );
 }
+
+export const SwitchDrawing: NodeDrawing = {
+  Controls,
+  anchor: (_control, { side }) => ({ x: side === "left" ? TRACK.x : TRACK.x + TRACK.w, y: TRACK.y + TRACK.h / 2 }),
+};

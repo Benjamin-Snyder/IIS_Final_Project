@@ -73,7 +73,9 @@ describe("App", () => {
 
     // Click a control: the side panel opens; Escape closes it.
     fireEvent.click(circle);
-    expect(await screen.findByTestId("side-panel")).toHaveTextContent("○ Circle");
+    const panel = await screen.findByTestId("side-panel");
+    expect(panel).toHaveAccessibleName("Slot 0, Buttons, ○ Circle");
+    expect(panel).toHaveTextContent("Hold ⇧ Shift");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("side-panel")).toBeNull());
 
@@ -83,10 +85,10 @@ describe("App", () => {
     const panic = calls.find((c) => c.url === "/api/panic")!;
     expect((panic.init!.headers as Record<string, string>)["X-Grid-Token"]).toBe("secret");
 
-    // The grid is unplugged: last layout stays, dimmed, with a banner.
+    // The grid is unplugged: last layout stays, dimmed, with a notice.
     send({ type: "connection", status: "reconnecting", transport: "serial", port: "/dev/cu.x", fw: null, slots: 4,
       reason: "device disconnected" });
-    expect(await screen.findByText(/The grid was unplugged/)).toBeInTheDocument();
+    expect(await screen.findByText(/Grid unplugged/)).toBeInTheDocument();
     expect(screen.getByTestId("device")).toHaveAttribute("data-live", "false");
     expect(screen.getByTestId("slot-0")).toHaveAttribute("data-node", "buttons4");
   });

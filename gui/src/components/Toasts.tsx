@@ -4,16 +4,19 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { CircleAlert, Info, TriangleAlert, X } from "lucide-react";
 import { useEffect } from "react";
+import { DURATION, EASE_OUT } from "../lib/layout";
 import { store, type Toast } from "../lib/store";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 
 const STYLE = {
-  info: { icon: Info, cls: "text-accent", ms: 3500 },
+  info: { icon: Info, cls: "text-fg-2", ms: 3500 },
   warning: { icon: TriangleAlert, cls: "text-warn", ms: 6000 },
   error: { icon: CircleAlert, cls: "text-bad", ms: 9000 },
 } as const;
 
 function ToastItem({ toast }: { toast: Toast }) {
-  const { icon: Icon, cls, ms } = STYLE[toast.kind];
+  const { icon, cls, ms } = STYLE[toast.kind];
   useEffect(() => {
     const t = setTimeout(() => store.dismissToast(toast.id), ms);
     return () => clearTimeout(t);
@@ -21,33 +24,28 @@ function ToastItem({ toast }: { toast: Toast }) {
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 24 }}
-      transition={{ duration: 0.2 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: DURATION.base, ease: EASE_OUT }}
       role={toast.kind === "error" ? "alert" : "status"}
-      className="pointer-events-auto flex w-[360px] items-start gap-3 rounded-2xl border border-line bg-surface-2/95 px-4 py-3 text-[13px] shadow-2xl shadow-black/50 backdrop-blur"
+      className="pointer-events-auto flex w-90 items-start gap-3 rounded-surface border border-border bg-surface py-2 pl-3 pr-2 text-sm shadow-pop"
     >
-      <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
-      <span className="flex-1 leading-snug text-ink">
+      <Icon icon={icon} className={`mt-1 shrink-0 ${cls}`} />
+      <span className="flex-1 py-1 text-fg-1">
         {toast.text}
-        {toast.count > 1 && <span className="ml-1.5 text-faint">×{toast.count}</span>}
+        {toast.count > 1 && <span className="ml-2 tabular-nums text-fg-3">×{toast.count}</span>}
       </span>
-      <button
-        type="button"
-        onClick={() => store.dismissToast(toast.id)}
-        aria-label="Dismiss"
-        className="rounded-md p-0.5 text-faint transition-colors hover:text-ink"
-      >
-        <X size={14} />
-      </button>
+      <Button variant="ghost" icon onClick={() => store.dismissToast(toast.id)} aria-label="Dismiss">
+        <Icon icon={X} />
+      </Button>
     </motion.div>
   );
 }
 
 export function Toasts({ toasts }: { toasts: Toast[] }) {
   return (
-    <div className="pointer-events-none fixed bottom-16 right-6 z-40 flex flex-col items-end gap-2">
+    <div className="pointer-events-none fixed bottom-14 right-6 z-40 flex flex-col items-end gap-2">
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
           <ToastItem key={t.id} toast={t} />

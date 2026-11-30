@@ -20,11 +20,13 @@ ALL_ACTIONS = ["tap", "hold", "type", "macro"]
 NO_HOLD = ["tap", "type", "macro"]
 
 # Glyphs/labels the GUI shows on key caps. Keys not listed show their name.
+# No emoji code points (U+21A9, U+2196 and U+2198 render as colour emoji on
+# some systems): the GUI's design test (gui/src/design.test.ts) checks the catalog for them.
 KEY_LABELS = {
     "cmd": "⌘", "shift": "⇧", "alt": "⌥", "ctrl": "⌃",
-    "enter": "↩", "tab": "⇥", "esc": "esc", "backspace": "⌫", "delete": "⌦",
+    "enter": "↵", "tab": "⇥", "esc": "esc", "backspace": "⌫", "delete": "⌦",
     "up": "↑", "down": "↓", "left": "←", "right": "→", "space": "Space",
-    "home": "↖", "end": "↘", "pageup": "⇞", "pagedown": "⇟", "capslock": "⇪",
+    "home": "Home", "end": "End", "pageup": "⇞", "pagedown": "⇟", "capslock": "⇪",
     "volumeup": "Vol +", "volumedown": "Vol −", "mute": "Mute",
     "playpause": "Play/Pause", "nexttrack": "Next", "prevtrack": "Prev",
 }

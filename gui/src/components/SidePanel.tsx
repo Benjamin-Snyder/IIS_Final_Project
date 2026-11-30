@@ -1,13 +1,17 @@
 // The panel that slides in when you click a control. In this step it shows
-// what the control is doing (live value + current action); the editors for
-// assigning actions arrive in the next step.
+// what the control is doing (live value + what the profile assigns); the
+// editors for assigning actions arrive in the next step.
 
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { calloutRows, controlName, mappingsFor, rowLive, valueText } from "../lib/describe";
+import { calloutRows, controlName, mappingsFor, rowLive, signed, valueText } from "../lib/describe";
+import { DURATION, EASE_OUT } from "../lib/layout";
 import type { GridState } from "../lib/store";
 import type { Catalog, ProfileJson } from "../lib/types";
+import { Button, Kbd } from "../ui/Button";
+import { Glyph } from "../ui/Glyph";
+import { Icon } from "../ui/Icon";
 
 interface Props {
   selected: { slot: number; control: number };
@@ -15,6 +19,17 @@ interface Props {
   catalog: Catalog;
   profile: ProfileJson | null;
   onClose: () => void;
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-b border-border px-6 py-5">
+      <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-fg-3">{title}</h3>
+      {children}
+    </section>
+  );
 }
 
 export function SidePanel({ selected, grid, catalog, profile, onClose }: Props) {
@@ -35,71 +50,65 @@ export function SidePanel({ selected, grid, catalog, profile, onClose }: Props) 
   const mapping = mappings.find((m) => m.control === control.index);
   const rows = calloutRows(nodeType, mappings, catalog).filter((r) => r.control === control.index);
   const kind = catalog.kinds[control.kind];
+  const value = node.values[control.index];
+  const shown = control.kind === "axis" && typeof value === "number" ? signed(value) : capital(valueText(control.kind, value, catalog));
+  const range = kind && !kind.binary ? `${signed(kind.range[0], 0)} to ${kind.range[1]}${kind.unit ? ` ${kind.unit}` : ""}` : null;
 
   return (
     <motion.aside
-      initial={{ x: 48, opacity: 0 }}
+      initial={{ x: 32, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
-      exit={{ x: 48, opacity: 0 }}
-      transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+      exit={{ x: 32, opacity: 0 }}
+      transition={{ duration: DURATION.base, ease: EASE_OUT }}
       aria-label={`Slot ${selected.slot}, ${nodeType.display}, ${controlName(control)}`}
-      className="absolute inset-y-0 right-0 z-20 flex w-[380px] flex-col border-l border-line bg-surface/95 shadow-2xl shadow-black/60 backdrop-blur"
+      className="absolute inset-y-0 right-0 z-20 flex w-96 flex-col border-l border-border bg-surface"
       data-testid="side-panel"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
-        <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-faint">
+      <header className="flex items-start gap-3 border-b border-border py-5 pl-6 pr-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium uppercase tracking-wide text-fg-3">
             Slot {selected.slot} · {nodeType.display}
           </p>
-          <h2 className="mt-1 text-[19px] font-semibold tracking-tight">{controlName(control)}</h2>
+          <h2 className="mt-1 flex items-center gap-2 text-lg font-semibold text-fg-1">
+            {control.symbol && <Glyph symbol={control.symbol} size={16} />}
+            <span className="truncate">{control.display || control.label}</span>
+          </h2>
         </div>
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Close panel"
-          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-        >
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-2">
+          <Kbd>Esc</Kbd>
+          <Button ref={closeRef} variant="ghost" icon onClick={onClose} aria-label="Close panel">
+            <Icon icon={X} />
+          </Button>
+        </div>
       </header>
 
-      <div className="flex flex-col gap-6 overflow-auto px-6 py-6">
-        <section>
-          <h3 className="mb-2 text-[12px] font-medium uppercase tracking-[0.12em] text-faint">Live</h3>
-          <p className="text-[15px] text-ink" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {valueText(control.kind, node.values[control.index], catalog)}
-            <span className="ml-2 text-[12px] text-faint">
-              {control.kind}
-              {kind?.unit ? ` · ${kind.unit}` : ""}
-            </span>
+      <div className="flex-1 overflow-auto">
+        <Section title="Live">
+          <p className="text-xl font-medium tabular-nums text-fg-1" data-testid="panel-value">{shown}</p>
+          <p className="mt-1 text-sm text-fg-3">
+            {capital(control.kind)}
+            {range && ` · ${range}`}
           </p>
-        </section>
+        </Section>
 
-        <section>
-          <h3 className="mb-2 text-[12px] font-medium uppercase tracking-[0.12em] text-faint">Action</h3>
-          <div className="flex flex-col gap-1.5">
+        <Section title="Action">
+          <ul className="-mx-2">
             {rows.map((r) => {
-              const live = rowLive(r, control.kind, node.values[control.index], mapping, catalog);
+              const live = rowLive(r, control.kind, value, mapping, catalog);
               return (
-              <div
-                key={`${r.part}`}
-                className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors duration-200 ${live ? "border-accent/40 bg-accent/10" : "border-line bg-surface-2"}`}
-                data-live={live}
-              >
-                {r.glyph && <span className={`w-4 text-center ${live ? "text-accent" : "text-faint"}`}>{r.glyph}</span>}
-                {r.part && <span className={live ? "text-ink" : "text-muted"}>{r.label}</span>}
-                <span className={`ml-auto font-medium ${r.assigned ? "text-ink" : "text-faint"}`}>{r.text}</span>
-              </div>
+                <li key={`${r.part}`} className="flex h-8 items-center gap-2 px-2 text-sm" data-live={live}>
+                  <span className={`flex w-4 shrink-0 justify-center ${live ? "text-accent" : "text-fg-3"}`}>
+                    {r.glyph ? <Glyph symbol={r.glyph} /> : live && <span className="size-2 rounded-full bg-accent" />}
+                  </span>
+                  <span className={live ? "text-fg-1" : "text-fg-2"}>{r.part ? r.label : "Press"}</span>
+                  <span className={`ml-auto truncate ${r.assigned ? "text-fg-1" : "text-fg-3"}`}>{r.text}</span>
+                </li>
               );
             })}
-          </div>
-        </section>
+          </ul>
+        </Section>
 
-        <p className="rounded-xl border border-dashed border-line px-4 py-3 text-[12.5px] leading-relaxed text-muted">
-          Assigning actions (key picker, macros, zones) is the next build step. For now this shows what the active
-          profile does with this control.
-        </p>
+        <p className="px-6 py-5 text-sm text-fg-3">Read only for now. Editing actions comes in the next update.</p>
       </div>
     </motion.aside>
   );

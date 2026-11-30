@@ -6,7 +6,7 @@ import type { ConnectionView } from "../lib/connection";
 export function LiveRegion({ view }: { view: ConnectionView }) {
   return (
     <div className="sr-only" aria-live="polite" aria-atomic="true">
-      {`Grid ${view.label}${view.detail ? `, ${view.detail}` : ""}.`}
+      {`Grid ${view.label.toLowerCase()}${view.detail ? `, ${view.detail}` : ""}.`}
     </div>
   );
 }

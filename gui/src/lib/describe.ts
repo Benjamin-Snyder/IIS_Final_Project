@@ -197,10 +197,28 @@ export function valueText(kindName: string, value: number | undefined, catalog: 
   return value.toFixed(2);
 }
 
-/** For an empty slot: "Saved: Switch · Ultrasonic" (mappings waiting for those node types). */
-export function savedForNote(others: Record<string, number>, catalog?: Catalog): string | null {
+/** "Saved: Switch · Ultrasonic": mappings in this slot waiting for those node
+ *  types. For a slot with a node in it, pass prefix "Also saved". */
+export function savedForNote(others: Record<string, number>, catalog?: Catalog, prefix = "Saved"): string | null {
   const names = Object.keys(others).map((n) => catalog?.node_types.find((t) => t.name === n)?.display ?? n);
-  return names.length ? `Saved: ${names.join(" · ")}` : null;
+  return names.length ? `${prefix}: ${names.join(" · ")}` : null;
+}
+
+/** A signed number with a real minus sign, and no "-0.00". */
+export function signed(v: number, digits = 2): string {
+  if (Math.abs(v) < 0.5 * 10 ** -digits) return (0).toFixed(digits);
+  return v < 0 ? `\u2212${(-v).toFixed(digits)}` : v.toFixed(digits);
+}
+
+/** Live values for a node's callout heading: its analog controls only (a
+ *  button's state shows on its row). Labelled when there's more than one. */
+export function readouts(nodeType: NodeTypeDef, values: number[], catalog: Catalog): { label: string; value: string }[] {
+  const analog = nodeType.controls.filter((c) => catalog.kinds[c.kind] && !catalog.kinds[c.kind].binary);
+  return analog.map((c) => {
+    const v = values[c.index];
+    const text = c.kind === "axis" && typeof v === "number" ? signed(v) : valueText(c.kind, v, catalog);
+    return { label: analog.length > 1 ? c.label.toUpperCase() : "", value: text.charAt(0).toUpperCase() + text.slice(1) };
+  });
 }
 
 /** The engine's action text ("tap cmd+shift+4", "hold shift down (slot0/...)")
