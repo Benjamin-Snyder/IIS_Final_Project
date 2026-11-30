@@ -25,6 +25,7 @@ node-engine itself never depends on gui/.
 """
 
 import argparse
+import os
 import sys
 import threading
 import time
@@ -63,8 +64,17 @@ class RawLog:
         self._lock = threading.Lock()
         self.path = None if target == "-" else Path(target)
         if self.path is not None:
+            # The log records the text of "type" actions and which keys were
+            # held, so only you may read it (0600), and a symlink planted at
+            # that path isn't followed. The header's command line only holds
+            # flags, ports and paths: nothing secret, and needed for debugging.
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._file = open(self.path, "a", encoding="utf-8", buffering=1)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(self.path, flags, 0o600)
+            except OSError as e:
+                raise SystemExit(f"can't write the raw log {self.path}: {e}") from None
+            self._file = os.fdopen(fd, "a", encoding="utf-8", buffering=1)
             import platform
             self._file.write(f"\n# ---- {datetime.now().isoformat(timespec='seconds')}  python -m app "
                              f"{' '.join(argv)}  ({platform.platform()}, Python {platform.python_version()})\n")

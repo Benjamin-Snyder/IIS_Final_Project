@@ -88,7 +88,8 @@ def test_ctrl_c_in_the_middle_of_a_macro_leaves_no_keys_held(tmp_path):
     p.stdin.write("add 0 buttons4\npress 0 0\n")
     p.stdin.flush()
     read_until(p, "[action] macro")
-    time.sleep(0.2)                                  # the macro is now inside its 5 s delay
+    time.sleep(1.0)                                  # the macro is now inside its 5 s delay (generous:
+                                                     # a cold first run starts slowly)
     p.send_signal(signal.SIGINT)
     out, _ = p.communicate(timeout=10)
     assert "('down', 'cmd'), ('down', 'shift')" in out

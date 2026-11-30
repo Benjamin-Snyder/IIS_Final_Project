@@ -75,6 +75,12 @@ node-engine\.venv\Scripts\python -m pip install -r node-engine\requirements.txt
 
 - If `python3` on your Mac is older than 3.11, use `python3.12` (or
   whichever you installed) in the first command.
+  - **Check it** with `node-engine/.venv/bin/python --version`: it must say
+    3.11 or newer.
+  - If not, delete `node-engine/.venv` and make it again with the newer
+    Python.
+- A pip notice like `A new release of pip is available` is harmless; ignore
+  it.
 - You never need to "activate" the environment. Every command in this file
   calls its Python directly.
 - To run the test suite too (optional, about 30 s), install the test tools
@@ -207,8 +213,9 @@ when something fails you know which piece did it.
 
   (On Windows use `node-engine\.venv\Scripts\python`.)
 - The log is written to `logs/` in the repo, which git ignores.
-- To watch it live on macOS/Linux: `tail -f logs/step1.txt` in a second
-  terminal.
+- To watch it live, in a second terminal:
+  - macOS/Linux: `tail -f logs/step1.txt`
+  - Windows PowerShell: `Get-Content logs\step1.txt -Wait`
 - **Log line markers:**
 
   | Marker | Meaning |
@@ -457,6 +464,7 @@ The app's messages say what's wrong. This table explains each one.
 | `no permission to open /dev/ttyUSB0…` (Linux) | `sudo usermod -aG dialout $USER`, then log out and back in. |
 | `couldn't start the web server on 127.0.0.1:8737` | The app is probably already running in another terminal: stop it there. Or use `--http-port 8738`. |
 | `This app needs Python 3.11 or newer` | See [Setup](#1-setup-once): make the environment with a newer Python (delete `node-engine/.venv` first). |
+| `pip install` fails with `Failed building wheel for pyobjc-core` (or another package) | Your Python is too old: almost always macOS's built-in 3.9. Install 3.11+ (see [Setup](#1-setup-once)), delete `node-engine/.venv`, and make it again. |
 | `refusing to start: bad profile …` | A profile file in the profiles folder has a mistake; the message names the field. Fix it, or start with `--profile` and another file. |
 | `ModuleNotFoundError: No module named 'fastapi'` (or another module) | The install step didn't run in this environment. Run the `pip install` line from [Setup](#1-setup-once) again. |
 | The browser page says **Connecting to the engine** forever | The app isn't running, or it's on another `--http-port`. |
@@ -482,6 +490,9 @@ The app's messages say what's wrong. This table explains each one.
      the problem, and the terminal output.
    - **The raw log file** from `logs/`. It records every line both ways,
      the connection changes and the keys pressed, with timestamps.
+     - It also contains any text your profile's "Type" actions typed.
+     - Glance through it before sending if a profile types anything private.
+     - The file is readable only by you.
    - **Your setup:** your OS (macOS/Windows and version), the ESP32 board,
      which firmware (and its version, the `fw` in `hello`), and which nodes
      are in which slots.
