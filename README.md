@@ -8,7 +8,7 @@ typing text or running a macro.
 
 ## What it is
 
-The grid has **4 slots**. Each slot takes one swappable node:
+The grid has **3 slots**. Each slot takes one of the following swappable node:
 
 | Node | What you do with it |
 |---|---|
@@ -17,8 +17,7 @@ The grid has **4 slots**. Each slot takes one swappable node:
 | **Switch** | Flip it on or off |
 | **Ultrasonic sensor** | Move your hand closer or farther away |
 
-**Any node can go in any slot.** Plug a node in and the software recognises
-which node it is and which slot it's in, and it shows up in the GUI right
+**Any node can go in any slot.** Plug a node in and it shows up in the GUI right
 away. You can swap nodes while everything is running.
 
 **How it works:**
