@@ -1,95 +1,119 @@
-> **Disclaimer:** This README was AI-generated as an initial scaffold. It will likely
-> need to be revised as the project's design and implementation evolve.
 
-# Modular Grid: a modular macro controller
 
-A modular input device built around a base grid driven by an ESP32. The grid
-has 4 slots that take swappable input nodes: 4 buttons, a joystick, a switch
-and an ultrasonic distance sensor. The ESP32 detects which node is in which
-slot and streams what happens to a PC over USB. A desktop app turns that
-into keyboard actions, and its GUI shows the grid live and lets you change
-what every control does.
+# Modular Grid
 
-**New here? Start with [HANDOFF.md](HANDOFF.md):** setup, the first run, and
-the first hardware test.
+A modular macro controller. You plug input nodes into a small grid and
+choose what each one does on your computer, such as pressing a shortcut,
+typing text or running a macro.
 
-## Status
+## What it is
 
-**Works (tested with the simulator and automated tests):**
-- **The engine** (`node-engine/`):
-  - the protocol;
-  - mapping to keyboard actions: tap, hold, type text, macros, joystick
-    directions, distance zones and steps;
-  - every safety path that releases held keys (unplugging, disconnecting,
-    switching profiles, quitting, panic).
-- **The one-command app** (`python -m app`): the engine, a local server and
-  the GUI together.
-- **The GUI:**
-  - a live view of the grid, with hot-swapping;
-  - click any control to assign its action; changes save automatically and
-    are checked by the engine.
-- **The simulator** (`--sim`): a fake grid you drive from the terminal.
-- **Tests:** 762 engine/server tests, 109 GUI tests, 2 end-to-end tests.
+The grid has **4 slots**. Each slot takes one swappable node:
 
-**Written but not yet tried on real hardware:**
-- The USB serial connection: auto-detect, reconnecting, releasing keys when
-  the cable is pulled. It has been tested against simulated serial ports
-  only.
-- The ESP32 test sketch (`firmware/test_sketch/`). It compiles for the
-  ESP32, but hasn't been run on a board yet.
-- Windows support. The code and docs cover it, but it hasn't been run.
+| Node | What you do with it |
+|---|---|
+| **Buttons** | Press any of 4 buttons (△ ○ ✕ □) |
+| **Joystick** | Push in a direction, or click it |
+| **Switch** | Flip it on or off |
+| **Ultrasonic sensor** | Move your hand closer or farther away |
 
-**Not done yet:**
-- The real node firmware (`firmware/src/`).
-- A Settings screen and profile manager in the GUI.
-- See [HANDOFF.md](HANDOFF.md) for things to know.
+**Any node can go in any slot.** Plug a node in and the software recognises
+which node it is and which slot it's in, and it shows up in the GUI right
+away. You can swap nodes while everything is running.
 
-**Stretch goal:** MIDI output, alongside keyboard output.
+**How it works:**
 
-## Getting started
+1. An **ESP32** in the grid detects which node is in which slot and reads it.
+2. It sends what happens to the computer over **USB**.
+3. The **app** on the computer turns that into **key presses**, using a
+   *profile* that says what each control does.
+4. A **GUI** in your browser shows the grid live: nodes appear when you plug
+   them in, and controls light up when you use them. Click any control to
+   change what it does.
 
-From the repo root, with Python 3.11+:
+```
+nodes → ESP32 → USB → app on your computer → key presses
+                            ↕
+                     GUI in your browser
+```
+
+**What a control can do:**
+- tap a shortcut, like ⌘C;
+- hold a key down while it's pressed;
+- type text;
+- run a macro: several steps in a row.
+
+The joystick and the distance sensor can trigger different actions per
+direction, or per distance zone.
+
+## How to run it
+
+You need **Python 3.11 or newer**. (The Python built into macOS is too old;
+get a newer one from [python.org](https://www.python.org/downloads/).)
+
+**1. Set up (once).** In the project folder:
 
 ```
 python3 -m venv node-engine/.venv
 node-engine/.venv/bin/python -m pip install -r node-engine/requirements.txt
-node-engine/.venv/bin/python -m app --sim --dry-run
 ```
 
-The GUI opens in your browser. At the `grid>` prompt, type `add 0 buttons4`.
-For Windows commands and the full walkthrough, see [HANDOFF.md](HANDOFF.md).
+**2. Start the app.**
 
-## Repository layout
-
-| Folder | Purpose |
-| --- | --- |
-| [`firmware/`](firmware/) | ESP32 code: a test sketch now, the real firmware later. [MESSAGE_FORMAT.md](firmware/MESSAGE_FORMAT.md) has the exact JSON lines. |
-| [`node-engine/`](node-engine/) | The engine, with no UI: receives events, tracks slots, remaps to keyboard actions, and serves the local API for the GUI. Also has the simulator. |
-| [`gui/`](gui/) | The GUI (React). It ships prebuilt in `gui/prebuilt/`, so Node.js is only needed to change it. |
-| [`app/`](app/) | `python -m app`: starts the engine, server and GUI together. |
-| [`profiles/`](profiles/) | The example profile, copied to your profiles folder on first run. |
-| [`hardware/`](hardware/) | CAD files, schematics, wiring diagrams and the bill of materials (to come). |
-| [`PROTOCOL.md`](PROTOCOL.md) | The ESP32 ↔ PC protocol. |
-
-## Data flow
+With the grid plugged in over USB:
 
 ```
- +-----------+     +------------------+   USB    +------------------+
- |   Nodes   | --> |  Grid / ESP32    | -------> |   node-engine    |
- | (buttons, |     |  (firmware/)     |  JSON    |  slot state,     |
- |  joystick,|     |  slot detection, |  lines   |  remapping,      |
- |  switch,  |     |  input reading   |          |  local server    |
- |  distance)|     +------------------+          +------------------+
- +-----------+                                      |            |
-                                                    v            v
-                                              +----------+  +----------+
-                                              | keyboard |  |   GUI    |
-                                              |  output  |  | (gui/)   |
-                                              +----------+  +----------+
+node-engine/.venv/bin/python -m app
 ```
 
-## Dependency rule
+Without hardware, using a simulated grid:
 
-`gui` depends on `node-engine`. **`node-engine` must never depend on `gui`.**
-The engine must be fully usable on its own (headless). The GUI only
-displays state and edits profiles; it never sends keystrokes itself.
+```
+node-engine/.venv/bin/python -m app --sim
+```
+
+The GUI opens in your browser at **http://127.0.0.1:8737**. With `--sim`,
+type commands in the terminal to fake the hardware: for example
+`add 0 buttons4`, then `press 0 1`. Type `help` for all of them.
+
+**3. Stop it** with `quit` or Ctrl+C. Any key the app is holding is released.
+
+**Useful options:**
+
+| Option | What it does |
+|---|---|
+| `--dry-run` | Shows actions in the GUI without pressing real keys (good for testing) |
+| `--port COM3` | Use a specific USB port, if auto-detect doesn't find the grid |
+
+**On Windows,** use `py -3` instead of `python3`, and
+`node-engine\.venv\Scripts\python` instead of `node-engine/.venv/bin/python`.
+
+**On a Mac,** the first time you use real keys, allow your terminal app (or
+VS Code) under **System Settings → Privacy & Security → Accessibility**,
+then restart it.
+
+## Using it
+
+- **Change a control:** click it in the GUI and pick an action. It saves by
+  itself.
+- **Profiles:**
+  - Profiles are saved in `~/.modular-grid/` (Windows:
+    `%APPDATA%\modular-grid\`).
+  - Switch between them with the **Profile** menu.
+  - To make a new one, copy a file in that folder and give it a new name.
+- **Stuck key?** Press **Panic** in the GUI.
+
+## Project folders
+
+| Folder | What's in it |
+|---|---|
+| `firmware/` | ESP32 code, and the message format it uses |
+| `node-engine/` | The app's engine: reads the grid and presses keys |
+| `gui/` | The browser GUI (already built, so you don't need Node.js) |
+| `app/` | Starts everything with one command |
+| `profiles/` | The example profile |
+
+**More detail:**
+- [HANDOFF.md](HANDOFF.md): tips and troubleshooting.
+- [PROTOCOL.md](PROTOCOL.md): how the ESP32 and the computer talk.
+- [node-engine/README.md](node-engine/README.md): everything a profile can do.
