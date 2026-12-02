@@ -1,4 +1,4 @@
-
+demo link: https://www.youtube.com/watch?v=vDF_Cr6IBWA 
 
 # Modular Grid
 
@@ -23,11 +23,13 @@ away. You can swap nodes while everything is running.
 
 **How it works:**
 
-1. An **ESP32** in the grid detects which node is in which slot and reads it.
-2. It sends what happens to the computer over **USB**.
-3. The **app** on the computer turns that into **key presses**, using a
+1. An **ESP32** in the grid receives input from each node via ESP-NOW.
+2. The nodes each contain a XIAO ESP32S3, with an antenna to commuicate wirelessly
+3. Plugging a node into the hub provides power, alternatively some nodes may have their own battery, and pluggging them into the hub will charge them.
+4. The main **ESP32** converts these raw inputs to JSON and sends these inputs to the computer over **USB**.
+5. The **app** on the computer turns that into **key presses**, using a
    *profile* that says what each control does.
-4. A **GUI** in your browser shows the grid live: nodes appear when you plug
+6. A **GUI** in your browser shows the grid live: nodes appear when you plug
    them in, and controls light up when you use them. Click any control to
    change what it does.
 
@@ -117,3 +119,4 @@ then restart it.
 - [HANDOFF.md](HANDOFF.md): tips and troubleshooting.
 - [PROTOCOL.md](PROTOCOL.md): how the ESP32 and the computer talk.
 - [node-engine/README.md](node-engine/README.md): everything a profile can do.
+- sketches: .ino for the main esp32 and for different nodes
