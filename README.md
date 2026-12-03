@@ -118,4 +118,22 @@ then restart it.
 - [HANDOFF.md](HANDOFF.md): tips and troubleshooting.
 - [PROTOCOL.md](PROTOCOL.md): how the ESP32 and the computer talk.
 - [node-engine/README.md](node-engine/README.md): everything a profile can do.
-- sketches: .ino for the main esp32 and for different nodes
+
+## Photos
+
+### GUI
+| Example Grid | Empty Grid |
+| :---: | :---: |
+| <img width="400" alt="example grid" src="https://github.com/user-attachments/assets/c2025c11-0864-47e8-be9d-a69ed97dab94" /> | <img width="400" alt="empty grid" src="https://github.com/user-attachments/assets/7c82a37e-0a82-43b7-8abe-fd0c16c850d5" /> |
+
+### Hub
+<img width="550" alt="hub" src="https://github.com/user-attachments/assets/b163d7c7-111c-418f-91da-a79e0c3129d7" />
+
+### Progress
+| MagPogo Pressfit | Battery & Big Switch |
+| :---: | :---: |
+| <img width="400" alt="magpogo_pressfit" src="https://github.com/user-attachments/assets/14a25788-5e61-48e2-996e-ddf73a7a5d26" /> | <img width="400" alt="battery_bigswitch" src="https://github.com/user-attachments/assets/ed00ff65-a6d2-42dd-9436-f7eb3cd782bd" /> |
+
+| USB-C Breakout | Connected (Unhoused) |
+| :---: | :---: |
+| <img height="320" alt="usbc_breakout" src="https://github.com/user-attachments/assets/b8a2c98a-95bf-43f9-9ecf-08673a05f10f" /> | <img height="320" alt="connected_unhoused" src="https://github.com/user-attachments/assets/9fea2e76-cfcc-4ca4-839c-7c2acb023fe8" /> |
